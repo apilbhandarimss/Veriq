@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "veriq"
+version = "0.1.0"
+description = "Trust layer for AI-assisted software development: Code Quality, Memory Leak, and Security Reviewer"
+readme = "README.md"
+requires-python = ">=3.9"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+
+[project.scripts]
+veriq = "veriq.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
