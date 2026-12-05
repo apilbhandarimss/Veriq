@@ -505,6 +505,13 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .ide-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.25rem;
+      margin-top: 2.5rem;
+    }
+
     /* Two-column Workbench Split */
     .split-showcase {
       display: grid;
@@ -899,6 +906,7 @@
       .hero-intro,
       .split-showcase,
       .advisory-grid,
+      .ide-grid,
       .steps-grid,
       .subsystems-grid {
         grid-template-columns: 1fr;
@@ -1075,6 +1083,60 @@
               </div>
             </div>
           </div>
+        </div>
+
+        <div class="ide-grid">
+          <article class="surface-card reveal">
+            <div class="card-index">04 · Line-by-Line Bug Fixing</div>
+            <h3 class="card-title">Fix bugs line by line — with AI or deterministic rules</h3>
+            <p class="card-body">
+              Every issue in the Problems panel maps straight to its exact file and line range in Monaco. Fix findings individually without surrendering control of your whole codebase.
+            </p>
+            <ul class="rule-list">
+              <li><span class="r-name"><strong>Ask AI to Fix</strong> — Sends a tight &plusmn;25-line context slice, patches only the target range in Monaco, and saves to disk</span><span class="r-cost">Scoped patch</span></li>
+              <li><span class="r-name"><strong>Apply Suggestion</strong> — One-click line-level replacement from deterministic evaluators or review suggestions</span><span class="r-cost">0 tokens</span></li>
+              <li><span class="r-name"><strong>Go to Line &amp; Live Review</strong> — Jump to exact diagnostics and auto-recheck the active file while editing</span><span class="r-cost">Per-file</span></li>
+            </ul>
+          </article>
+
+          <article class="surface-card reveal">
+            <div class="card-index">05 · Configured Project Files &amp; Builds</div>
+            <h3 class="card-title">CMake, C/C++, Python, Node &amp; custom targets</h3>
+            <p class="card-body">
+              Configure Veriq as your daily build-and-run IDE. Targets are auto-discovered from project files or stored in <code>veriq.targets.json</code> with custom compiler flags and arguments.
+            </p>
+            <ul class="rule-list">
+              <li><span class="r-name"><strong>Auto-Discovery</strong> — Parses <code>CMakeLists.txt</code>, root <code>*.cpp</code>, <code>main.py</code>, and <code>app.py</code> automatically</span><span class="r-cost">CMake / CLI</span></li>
+              <li><span class="r-name"><strong>veriq.targets.json</strong> — Define <code>cmake</code>, <code>cpp</code>, <code>c</code>, <code>python</code>, <code>node</code>, and <code>custom</code> targets with flags &amp; args</span><span class="r-cost">Per-project</span></li>
+              <li><span class="r-name"><strong>Scaffolding &amp; Terminal</strong> — Generate starter C++, Python, or React repos and inspect parsed compiler errors</span><span class="r-cost">Built-in runner</span></li>
+            </ul>
+          </article>
+
+          <article class="surface-card reveal">
+            <div class="card-index">06 · Full IDE Configuration</div>
+            <h3 class="card-title">Tailor the workbench, toolchain &amp; extensions</h3>
+            <p class="card-body">
+              Customize editor ergonomics, language tools, and compiler binaries directly from the Settings modal without editing hidden config blobs.
+            </p>
+            <ul class="rule-list">
+              <li><span class="r-name"><strong>Editor &amp; Appearance</strong> — Dark/Light themes, Monaco font size, tab size, word wrap, minimap, and Clean Format</span><span class="r-cost">Live apply</span></li>
+              <li><span class="r-name"><strong>Toolchain &amp; Paths</strong> — Configure <code>g++</code>, <code>gcc</code>, <code>cmake</code>, <code>python3</code>, <code>node</code>, C++17/20/23, and extra <code>PATH</code></span><span class="r-cost">Settings</span></li>
+              <li><span class="r-name"><strong>Custom Extensions</strong> — Combine Open VSX packs with custom regex analyzers and workspace <code>instructions.md</code></span><span class="r-cost">Extensible</span></li>
+            </ul>
+          </article>
+
+          <article class="surface-card reveal">
+            <div class="card-index">07 · Secret Keys &amp; Environment Control</div>
+            <h3 class="card-title">Manage API keys, local endpoints &amp; project secrets</h3>
+            <p class="card-body">
+              Add and test your own provider keys or project environment variables right inside Settings—kept server-side in your local workspace and never sent to third-party telemetry.
+            </p>
+            <ul class="rule-list">
+              <li><span class="r-name"><strong>Secret Keys &amp; .env Import</strong> — Store <code>GEMINI_API_KEY</code>, <code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code>, or paste a <code>.env</code> block</span><span class="r-cost">Server-side only</span></li>
+              <li><span class="r-name"><strong>Runtime Env Injection</strong> — Pass saved variables directly into terminal commands and build/run targets</span><span class="r-cost">Isolated</span></li>
+              <li><span class="r-name"><strong>Custom Agent Profiles</strong> — Add custom models, base URLs, system instructions, and run live connection tests</span><span class="r-cost">1-click test</span></li>
+            </ul>
+          </article>
         </div>
       </div>
     </section>

@@ -13,21 +13,33 @@
 
 ---
 
-## Why Veriq
+## Features & Full IDE Capabilities
 
-1. **Compiler + Deterministic Rules First ($0 Tokens)**
-   - **Secret Shield**: Flags hardcoded AWS, GitHub, Gemini, Slack tokens, private keys, and password literals.
-   - **C/C++ Memory & Safety**: Flags `malloc`/`free` asymmetry, unsafe C string functions, and missing RAII patterns.
-   - **Python Essentials & JS/TS Strict Guard**: Catches SQLi f-strings, bare `except`, mutable defaults, `var`, loose equality, and unsafe DOM writes.
-   - **Compiler & Build Runner**: Run CMake, `g++`, `python3`, and `node` targets directly inside the built-in workspace terminal.
+1. **Line-by-Line Bug Fixing (AI & Deterministic)**
+   - **Ask AI to Fix**: Click **Ask AI to Fix** on any finding to focus the line range in Monaco, send a bounded `±25`-line context slice to your active model, patch only the target lines in the editor, and write straight to disk.
+   - **Apply Suggestion ($0 Tokens)**: Deterministic evaluators (`Secret Shield`, `C/C++ Memory & Safety`, `Python Essentials`, `JS/TS Strict Guard`, `TODO/FIXME Tracker`) and review cards include drop-in fixes you can jump to (`Go to line`) and apply line-by-line with **Apply Suggestion** at zero token cost.
+   - **Live Review**: Toggle **Live Review** to automatically evaluate the active file as you edit.
 
-2. **Local AI & BYO-Key API Support**
-   - **Local & Air-Gapped**: Connect **Ollama** (`OLLAMA_HOST=http://localhost:11434`) or any OpenAI-compatible local server (`OPENAI_BASE_URL` / `LOCAL_MODEL`), or run purely with the **Offline Rule Evaluator**.
-   - **Bring Your Own API Key**: Plug in your own `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` — stored locally on your machine, never proxied through a Veriq subscription.
+2. **Compiler + Deterministic Evaluators First ($0 Tokens)**
+   - **Secret Shield**: Flags hardcoded AWS, GitHub, Gemini, Slack tokens, private keys, and password literals before they get committed.
+   - **C/C++ Memory & Safety**: Flags `malloc`/`free` asymmetry, unsafe C string functions, and suggests RAII containers.
+   - **Python Essentials & JS/TS Strict Guard**: Catches SQLi f-strings, bare `except`, mutable defaults, `var`, loose equality (`==`), and unsafe DOM writes.
+   - **Offline Rule Evaluator**: Run the full static review & triage pipeline completely offline at $0 token cost.
 
-3. **Open VSX Extensions & Project Documentation (`instructions.md`)**
-   - Search and install themes, grammars, and extensions directly from the **Open VSX Registry**.
-   - Define repository-specific review standards in `instructions.md` and generate architecture overviews via **Make a Description**.
+3. **Configurable Project Files & Build Runner (CMake, C/C++, Python, Node.js, React)**
+   - **Auto-Discovery & `veriq.targets.json`**: Automatically detects executables from `CMakeLists.txt` (`CMAKE_CXX_STANDARD`, `include_directories`, `add_compile_options`, `add_executable`), root `*.cpp`, `main.py`, and `app.py`—or configure `cmake`, `cpp`, `c`, `python`, `node`, and `custom` targets in `veriq.targets.json` with custom flags, include directories, and arguments.
+   - **Project Scaffolding**: Bootstrap ready-to-run **C++ (CMake)**, **Python**, or **React** projects from the **Project** menu.
+   - **Compiler Diagnostics & Sandboxed Terminal**: Run builds, parse structured `file:line:column` compiler diagnostics, execute commands in the workspace terminal, and inspect **Live Preview** for web projects.
+
+4. **Full Workbench, Open VSX Extensions & Custom Rules**
+   - **Monaco Editor & IntelliSense**: Configure Dark/Light themes, font size, tab width, word wrap, `Minimap`, `Clean Format`, and workspace symbol indexing (`Multi-Language IntelliSense` for Python, C++, JS/TS, Go, Rust) while editing files directly on disk.
+   - **Open VSX Registry + Custom Extensions**: Search and install themes, grammars, and tooling from Open VSX without marketplace lock-in, or define custom regex rules and project-wide `instructions.md` guidelines.
+   - **Architecture Docs**: Generate `PROJECT_DESCRIPTION.md` automatically via **Make a Description** and export Markdown reports via **Export MD**.
+
+5. **Secret Keys, Toolchain & Local/API AI Management**
+   - **Environment Variables & Secret Keys**: Add API keys (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `LOCAL_API_KEY`) or project runtime secrets in **Settings → Environment Variables** (or paste a `.env` block). Keys stay server-side in local settings and are injected into terminal runs, builds, and AI calls without exposing secrets.
+   - **Toolchain & Paths**: Override `g++`, `gcc`, `cmake`, `python3`, `node`, default C++ standard (`c++17`/`c++20`/`c++23`), and extra `PATH` directories in Settings.
+   - **Local & API Agents**: Connect **Ollama** (`OLLAMA_HOST=http://localhost:11434`), **LM Studio / vLLM** (`OPENAI_BASE_URL`), **Gemini**, or **Claude**, customize system prompts per agent, and verify connectivity with the built-in test button.
 
 ![Veriq Settings and Extensions](public/assets/aistudio/image_1f3febeb.png)
 
