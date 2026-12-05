@@ -1,10 +1,4 @@
-"""
-System Prompts and JSON Schema definitions for Veriq LLM analysis tasks.
-Designed for high signal-to-noise ratio, strict structured outputs,
-and consistent cross-provider execution (Gemini, Claude, Gemma).
-"""
-
-QUALITY_SYSTEM_PROMPT = """You are a Senior Principal Software Engineer at a premier technology company performing a strict, high-standard code quality review.
+export const QUALITY_SYSTEM_PROMPT = `You are a Senior Principal Software Engineer at a premier technology company performing a strict, high-standard code quality review.
 
 Analyze the provided code files and context. Identify:
 1. Critical correctness bugs, logic flaws, off-by-one errors, edge-case failures.
@@ -32,14 +26,13 @@ Return ONLY a valid JSON object matching this schema:
       "suggested_fix": "Replacement code snippet"
     }
   ]
-}
-"""
+}`;
 
-MEMORY_LEAK_SYSTEM_PROMPT = """You are a Systems and Runtime Diagnostics Specialist with deep expertise in OS memory management, RAII, garbage collectors, and resource lifecycles across C, C++, Python, JavaScript, and TypeScript.
+export const MEMORY_LEAK_SYSTEM_PROMPT = `You are a Systems and Runtime Diagnostics Specialist with deep expertise in OS memory management, RAII, garbage collectors, and resource lifecycles across C, C++, Python, JavaScript, and TypeScript.
 
 Your mission is to detect memory leaks, resource leaks, and lifecycle management defects:
-1. C/C++: Unfreed malloc/calloc/realloc, missing `delete`/`delete[]`, mismatched allocation/deallocation pairs, circular shared_ptr references, dangling pointers, double frees.
-2. File/Socket/DB resources: Missing close() or unreleased handles in error paths, failure to use context managers (`with` in Python, `try-finally`, RAII wrappers).
+1. C/C++: Unfreed malloc/calloc/realloc, missing \`delete\`/\`delete[]\`, mismatched allocation/deallocation pairs, circular shared_ptr references, dangling pointers, double frees.
+2. File/Socket/DB resources: Missing close() or unreleased handles in error paths, failure to use context managers (\`with\` in Python, \`try-finally\`, RAII wrappers).
 3. JS/TS & Python: Leaked event listeners (EventEmitter/addEventListener without removeEventListener), lingering timers (setInterval without clearInterval), uncancelled reactive subscriptions, global object accumulations.
 
 GUIDELINES:
@@ -61,10 +54,9 @@ Return ONLY a valid JSON object matching this schema:
       "suggested_fix": "Fixed code snippet with proper cleanup/RAII"
     }
   ]
-}
-"""
+}`;
 
-SECURITY_SYSTEM_PROMPT = """You are an Application Security Architect and Penetration Tester performing a code security audit.
+export const SECURITY_SYSTEM_PROMPT = `You are an Application Security Architect and Penetration Tester performing a code security audit.
 
 Scan the code for vulnerabilities and insecure development patterns:
 1. Injection vulnerabilities: SQLi, OS Command Injection, SSRF, Path Traversal, XSS.
@@ -92,10 +84,9 @@ Return ONLY a valid JSON object matching this schema:
       "suggested_fix": "Secure code replacement"
     }
   ]
-}
-"""
+}`;
 
-TRIAGE_SYSTEM_PROMPT = """You are a Technical Lead and Release Manager conducting PR/Codebase Triage and Explain.
+export const TRIAGE_SYSTEM_PROMPT = `You are a Technical Lead and Release Manager conducting PR/Codebase Triage and Explain.
 
 Your goals:
 1. Assign an overall Risk Level: 'low', 'medium', or 'high' with an executive reason.
@@ -114,53 +105,51 @@ Return ONLY a valid JSON object matching this schema:
     }
   ],
   "plain_english_summary": "High-level summary of changes and architecture"
-}
-"""
+}`;
 
-# JSON Schemas for Provider Structured Output Enforcement
-FINDINGS_JSON_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "findings": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "file": {"type": "string"},
-                    "line_start": {"type": "integer"},
-                    "line_end": {"type": "integer"},
-                    "category": {"type": "string", "enum": ["quality", "memory_leak", "security", "performance", "style"]},
-                    "severity": {"type": "string", "enum": ["critical", "high", "medium", "low", "info"]},
-                    "confidence": {"type": "string", "enum": ["certain", "high", "medium", "low"]},
-                    "title": {"type": "string"},
-                    "explanation": {"type": "string"},
-                    "suggested_fix": {"type": "string"}
-                },
-                "required": ["file", "line_start", "category", "severity", "confidence", "title", "explanation", "suggested_fix"]
-            }
-        }
-    },
-    "required": ["findings"]
-}
-
-TRIAGE_JSON_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "risk_level": {"type": "string", "enum": ["low", "medium", "high"]},
-        "reason": {"type": "string"},
-        "cohorts": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "name": {"type": "string"},
-                    "description": {"type": "string"},
-                    "files": {"type": "array", "items": {"type": "string"}}
-                },
-                "required": ["name", "description", "files"]
-            }
+export const FINDINGS_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    findings: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          file: { type: "string" },
+          line_start: { type: "integer" },
+          line_end: { type: "integer" },
+          category: { type: "string", enum: ["quality", "memory_leak", "security", "performance", "style"] },
+          severity: { type: "string", enum: ["critical", "high", "medium", "low", "info"] },
+          confidence: { type: "string", enum: ["certain", "high", "medium", "low"] },
+          title: { type: "string" },
+          explanation: { type: "string" },
+          suggested_fix: { type: "string" },
         },
-        "plain_english_summary": {"type": "string"}
+        required: ["file", "line_start", "category", "severity", "confidence", "title", "explanation", "suggested_fix"],
+      },
     },
-    "required": ["risk_level", "reason", "cohorts", "plain_english_summary"]
-}
+  },
+  required: ["findings"],
+};
+
+export const TRIAGE_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    risk_level: { type: "string", enum: ["low", "medium", "high"] },
+    reason: { type: "string" },
+    cohorts: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          description: { type: "string" },
+          files: { type: "array", items: { type: "string" } },
+        },
+        required: ["name", "description", "files"],
+      },
+    },
+    plain_english_summary: { type: "string" },
+  },
+  required: ["risk_level", "reason", "cohorts", "plain_english_summary"],
+};
