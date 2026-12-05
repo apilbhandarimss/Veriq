@@ -5,6 +5,7 @@
 > Your code deserves more than a generic chatbot response. It deserves a proper review.
 
 **Veriq** is an AI-powered code review workbench built around Google's **Gemini API**. It uses Gemini to analyse source code, identify bugs, security vulnerabilities, memory-safety issues, and architectural weaknesses, then turns those findings into actionable, line-specific fixes.
+**Works best on Linux-Fish, may show problem in windows terminal, we are working to fixing it 
 
 But AI shouldn't have to do everything.
 
