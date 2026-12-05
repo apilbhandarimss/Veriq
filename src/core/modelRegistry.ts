@@ -76,6 +76,18 @@ const DEFAULT_MODELS: ModelProfile[] = [
     builtIn: true,
   },
   {
+    id: "openai-default",
+    name: "OpenAI API",
+    role: "Cloud Code Reviewer",
+    providerType: "openai-compatible",
+    modelId: "gpt-4o-mini",
+    baseUrl: process.env.OPENAI_BASE_URL || "https://api.openai.com/v1",
+    envKeyVar: "OPENAI_API_KEY",
+    temperature: 0.1,
+    systemInstructions: "",
+    builtIn: true,
+  },
+  {
     id: "local-openai-compat",
     name: "Local OpenAI-Compatible (LM Studio / vLLM)",
     role: "Local Endpoint Agent",
@@ -128,9 +140,7 @@ export class ModelRegistry {
   private save(): void {
     try {
       fs.mkdirSync(path.dirname(this.storeFile), { recursive: true });
-      const persist = Array.from(this.models.values()).filter(
-        (m) => !m.builtIn || Boolean(m.systemInstructions)
-      );
+      const persist = Array.from(this.models.values());
       fs.writeFileSync(this.storeFile, JSON.stringify(persist, null, 2), "utf-8");
     } catch {
       // Ephemeral fallback
@@ -212,6 +222,49 @@ export class ModelRegistry {
       ...existing,
       envKeyConfigured: existing.envKeyVar ? Boolean(process.env[existing.envKeyVar]) : true,
     };
+  }
+
+  upsertLocalModel(input: {
+    providerType: "ollama" | "openai-compatible";
+    modelId: string;
+    baseUrl: string;
+    name?: string;
+  }): ModelProfileView {
+    const cleanModelId = String(input.modelId || "").trim();
+    const cleanBaseUrl = String(input.baseUrl || "").trim().replace(/\/+$/, "");
+    if (!cleanModelId || !cleanBaseUrl) {
+      throw new Error("Model ID and base URL are required.");
+    }
+
+    for (const existing of this.models.values()) {
+      const existingUrl = (existing.baseUrl || "").replace(/\/+$/, "");
+      if (
+        existing.providerType === input.providerType &&
+        existing.modelId === cleanModelId &&
+        existingUrl === cleanBaseUrl
+      ) {
+        return {
+          ...existing,
+          envKeyConfigured: existing.envKeyVar ? Boolean(process.env[existing.envKeyVar]) : true,
+        };
+      }
+    }
+
+    const label =
+      input.name?.trim() ||
+      (input.providerType === "ollama"
+        ? `Ollama · ${cleanModelId}`
+        : `Local · ${cleanModelId}`);
+
+    return this.add({
+      name: label,
+      role: input.providerType === "ollama" ? "Detected Local Ollama" : "Detected Local Endpoint",
+      providerType: input.providerType,
+      modelId: cleanModelId,
+      baseUrl: cleanBaseUrl,
+      temperature: 0.1,
+      systemInstructions: "",
+    });
   }
 
   remove(id: string): boolean {

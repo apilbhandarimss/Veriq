@@ -65,9 +65,9 @@ export class ClaudeProvider extends ModelProvider {
           throw new Error(`Claude API error (HTTP ${resp.status}): ${errorBody}`);
         }
 
-        const resultJson = (await resp.json()) as {
+        const resultJson = await ModelProvider.parseJsonResponse<{
           content?: Array<{ type?: string; text?: string }>;
-        };
+        }>(resp, "Claude API");
         const contentBlocks = resultJson.content || [];
         const rawText = contentBlocks
           .filter((b) => b.type === "text")

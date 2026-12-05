@@ -12,6 +12,20 @@ export abstract class ModelProvider {
     temperature?: number
   ): Promise<Record<string, unknown>>;
 
+  static async parseJsonResponse<T = Record<string, unknown>>(resp: Response, label: string): Promise<T> {
+    const text = await resp.text();
+    const trimmed = text.trim();
+    if (!trimmed) return {} as T;
+    if (trimmed.startsWith("<")) {
+      throw new Error(`${label} returned HTML instead of JSON (HTTP ${resp.status}). Check your endpoint URL.`);
+    }
+    try {
+      return JSON.parse(text) as T;
+    } catch {
+      throw new Error(`${label} returned invalid JSON (HTTP ${resp.status}).`);
+    }
+  }
+
   static extractJsonFromText(text: string): Record<string, unknown> {
     let trimmed = text.trim();
 

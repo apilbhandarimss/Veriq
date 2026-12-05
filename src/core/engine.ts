@@ -36,17 +36,22 @@ export class ReviewEngine {
   private readonly cache: CacheManager;
   private readonly enableCache: boolean;
   private readonly agentName: string;
+  private readonly providerType: string;
+  private readonly modelId: string;
 
   constructor(
     provider: ModelProvider,
     cacheManager?: CacheManager,
     enableCache: boolean = true,
-    agentName?: string
+    agentName?: string,
+    agentMeta?: { providerType?: string; modelId?: string }
   ) {
     this.provider = provider;
     this.cache = cacheManager || new CacheManager();
     this.enableCache = enableCache;
     this.agentName = agentName || provider.modelName || "Veriq Reviewer";
+    this.providerType = agentMeta?.providerType || "custom";
+    this.modelId = agentMeta?.modelId || provider.modelName || "unknown";
   }
 
   async runReview(
@@ -152,7 +157,10 @@ export class ReviewEngine {
         }
       }
 
-      const staticHits = StaticScanner.scanFile(relPath, content, combinedInstructions);
+      const staticHits = StaticScanner.scanFile(relPath, content, combinedInstructions).map((f) => ({
+        ...f,
+        generated_by: f.generated_by || (f.extension_name ? `${f.extension_name} (Static)` : "Veriq Static Analyzer"),
+      }));
       allFindings.push(...staticHits);
       filesToLlm[relPath] = content;
     }
@@ -220,6 +228,12 @@ export class ReviewEngine {
       findings: dedupedFindings,
       duration_seconds: duration,
       llm_error: hadLlmFailure && lastLlmError ? lastLlmError : undefined,
+      generated_by: {
+        agentName: this.agentName,
+        providerType: this.providerType,
+        modelId: this.modelId,
+        generatedAt: new Date().toISOString(),
+      },
     };
   }
 
@@ -268,6 +282,12 @@ export class ReviewEngine {
         if (!obj.extension_name) {
           obj.extension_id = `agent.${this.agentName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
           obj.extension_name = this.agentName;
+        }
+        if (!obj.generated_by) {
+          obj.generated_by =
+            this.providerType === "mock"
+              ? `${this.agentName} (Offline Evaluator)`
+              : `${this.agentName} (${this.modelId})`;
         }
         return normalizeFinding(obj);
       });

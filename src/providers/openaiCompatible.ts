@@ -79,9 +79,9 @@ export class OpenAICompatibleProvider extends ModelProvider {
           throw new Error(`Endpoint error (HTTP ${resp.status}): ${errorBody}`);
         }
 
-        const json = (await resp.json()) as {
+        const json = await ModelProvider.parseJsonResponse<{
           choices?: Array<{ message?: { content?: string } }>;
-        };
+        }>(resp, "OpenAI-compatible endpoint");
         const rawText = json.choices?.[0]?.message?.content || "";
         return ModelProvider.extractJsonFromText(rawText);
       } catch (err) {

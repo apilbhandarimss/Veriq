@@ -11,8 +11,14 @@ export interface ToolchainSettings {
   extraPaths: string[];
 }
 
+export interface EnvVarEntry {
+  key: string;
+  value: string;
+}
+
 export interface WorkspaceSettings {
   toolchain: ToolchainSettings;
+  envVars: EnvVarEntry[];
 }
 
 const DEFAULT_SETTINGS: WorkspaceSettings = {
@@ -25,7 +31,23 @@ const DEFAULT_SETTINGS: WorkspaceSettings = {
     defaultCppStd: "c++17",
     extraPaths: [],
   },
+  envVars: [],
 };
+
+const RESERVED_ENV_KEYS = new Set([
+  "PATH",
+  "HOME",
+  "SHELL",
+  "USER",
+  "IFS",
+  "LD_PRELOAD",
+  "LD_LIBRARY_PATH",
+  "DYLD_INSERT_LIBRARIES",
+  "DYLD_LIBRARY_PATH",
+  "NODE_OPTIONS",
+  "BASH_ENV",
+  "ENV",
+]);
 
 function sanitizeBinName(val: unknown, fallback: string): string {
   const s = String(val ?? "").trim();
@@ -48,6 +70,33 @@ function sanitizePaths(list: unknown): string[] {
     if (!out.includes(p)) out.push(p);
   }
   return out.slice(0, 20);
+}
+
+function sanitizeEnvVars(list: unknown, strict: boolean = true): EnvVarEntry[] {
+  if (!Array.isArray(list)) return [];
+  const deduped = new Map<string, string>();
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    const rawKey = String((item as { key?: unknown }).key ?? "").trim();
+    if (!rawKey) continue;
+    if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(rawKey)) {
+      if (strict) {
+        throw new Error(`Invalid environment variable name: ${rawKey}`);
+      }
+      continue;
+    }
+    if (RESERVED_ENV_KEYS.has(rawKey.toUpperCase())) {
+      if (strict) {
+        throw new Error(`Reserved system variable cannot be overridden here: ${rawKey}`);
+      }
+      continue;
+    }
+    const rawVal = String((item as { value?: unknown }).value ?? "").replace(/\0/g, "").slice(0, 4096);
+    deduped.set(rawKey, rawVal);
+  }
+  return Array.from(deduped.entries())
+    .slice(0, 100)
+    .map(([key, value]) => ({ key, value }));
 }
 
 export class SettingsStore {
@@ -78,6 +127,9 @@ export class SettingsStore {
           extraPaths: sanitizePaths(raw.toolchain.extraPaths),
         };
       }
+      if (Array.isArray(raw?.envVars)) {
+        this.data.envVars = sanitizeEnvVars(raw.envVars, false);
+      }
     } catch {
       // Keep defaults on malformed settings
     }
@@ -97,35 +149,48 @@ export class SettingsStore {
   }
 
   updateToolchain(patch: Partial<ToolchainSettings>): WorkspaceSettings {
-    const next: ToolchainSettings = {
-      cppCompiler:
-        patch.cppCompiler !== undefined
-          ? sanitizeBinName(patch.cppCompiler, "g++")
-          : this.data.toolchain.cppCompiler,
-      cCompiler:
-        patch.cCompiler !== undefined
-          ? sanitizeBinName(patch.cCompiler, "gcc")
-          : this.data.toolchain.cCompiler,
-      cmakeBin:
-        patch.cmakeBin !== undefined
-          ? sanitizeBinName(patch.cmakeBin, "cmake")
-          : this.data.toolchain.cmakeBin,
-      pythonBin:
-        patch.pythonBin !== undefined
-          ? sanitizeBinName(patch.pythonBin, "python3")
-          : this.data.toolchain.pythonBin,
-      nodeBin:
-        patch.nodeBin !== undefined
-          ? sanitizeBinName(patch.nodeBin, "node")
-          : this.data.toolchain.nodeBin,
-      defaultCppStd:
-        patch.defaultCppStd === "c++17" || patch.defaultCppStd === "c++20" || patch.defaultCppStd === "c++23"
-          ? patch.defaultCppStd
-          : this.data.toolchain.defaultCppStd,
-      extraPaths:
-        patch.extraPaths !== undefined ? sanitizePaths(patch.extraPaths) : this.data.toolchain.extraPaths,
-    };
-    this.data.toolchain = next;
+    return this.updateSettings({ toolchain: patch });
+  }
+
+  updateEnvVars(envVars: unknown): WorkspaceSettings {
+    return this.updateSettings({ envVars });
+  }
+
+  updateSettings(patch: { toolchain?: Partial<ToolchainSettings>; envVars?: unknown }): WorkspaceSettings {
+    if (patch.toolchain) {
+      const t = patch.toolchain;
+      this.data.toolchain = {
+        cppCompiler:
+          t.cppCompiler !== undefined
+            ? sanitizeBinName(t.cppCompiler, "g++")
+            : this.data.toolchain.cppCompiler,
+        cCompiler:
+          t.cCompiler !== undefined
+            ? sanitizeBinName(t.cCompiler, "gcc")
+            : this.data.toolchain.cCompiler,
+        cmakeBin:
+          t.cmakeBin !== undefined
+            ? sanitizeBinName(t.cmakeBin, "cmake")
+            : this.data.toolchain.cmakeBin,
+        pythonBin:
+          t.pythonBin !== undefined
+            ? sanitizeBinName(t.pythonBin, "python3")
+            : this.data.toolchain.pythonBin,
+        nodeBin:
+          t.nodeBin !== undefined
+            ? sanitizeBinName(t.nodeBin, "node")
+            : this.data.toolchain.nodeBin,
+        defaultCppStd:
+          t.defaultCppStd === "c++17" || t.defaultCppStd === "c++20" || t.defaultCppStd === "c++23"
+            ? t.defaultCppStd
+            : this.data.toolchain.defaultCppStd,
+        extraPaths:
+          t.extraPaths !== undefined ? sanitizePaths(t.extraPaths) : this.data.toolchain.extraPaths,
+      };
+    }
+    if (patch.envVars !== undefined) {
+      this.data.envVars = sanitizeEnvVars(patch.envVars, true);
+    }
     this.save();
     return this.get();
   }

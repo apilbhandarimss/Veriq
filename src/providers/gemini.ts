@@ -115,7 +115,7 @@ export class GeminiProvider extends ModelProvider {
     const resolvedModel = normalizeGeminiModel(modelName);
     super(resolvedModel);
     this.resolvedModel = resolvedModel;
-    this.apiKey = apiKey || process.env.GEMINI_API_KEY;
+    this.apiKey = (apiKey || process.env.GEMINI_API_KEY || "").trim() || undefined;
   }
 
   private createClient(): GoogleGenAI {
@@ -132,7 +132,8 @@ export class GeminiProvider extends ModelProvider {
     });
   }
 
-  async testConnection(): Promise<{ ok: boolean; message: string }> {
+  async testConnection(): Promise<{ ok: boolean; reply?: string; latencyMs?: number; message: string }> {
+    const start = Date.now();
     try {
       const ai = this.createClient();
       const response = await ai.models.generateContent({
@@ -140,15 +141,23 @@ export class GeminiProvider extends ModelProvider {
         contents: "Reply with the single word OK.",
       });
       const text = (response.text || "").trim();
+      const latencyMs = Date.now() - start;
+      if (!text) {
+        return {
+          ok: false,
+          latencyMs,
+          message: `${this.resolvedModel} responded with an empty reply.`,
+        };
+      }
       return {
         ok: true,
-        message: text
-          ? `Connected to ${this.resolvedModel} via @google/genai.`
-          : `${this.resolvedModel} responded with an empty body.`,
+        reply: text.slice(0, 80),
+        latencyMs,
+        message: `Confirmed (${latencyMs}ms) — ${this.resolvedModel} replied: "${text.slice(0, 60)}"`,
       };
     } catch (err) {
       const parsed = formatGeminiError(err, this.resolvedModel);
-      return { ok: false, message: parsed.message };
+      return { ok: false, latencyMs: Date.now() - start, message: parsed.message };
     }
   }
 

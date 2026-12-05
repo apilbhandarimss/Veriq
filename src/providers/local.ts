@@ -58,7 +58,7 @@ export class LocalGemmaProvider extends ModelProvider {
         throw new Error(`Ollama API error (HTTP ${resp.status}): ${errorBody}`);
       }
 
-      const resultJson = (await resp.json()) as { response?: string };
+      const resultJson = await ModelProvider.parseJsonResponse<{ response?: string }>(resp, "Ollama");
       return ModelProvider.extractJsonFromText(resultJson.response || "");
     } catch (err) {
       throw new Error(

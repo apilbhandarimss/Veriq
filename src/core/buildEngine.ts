@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { ToolchainSettings } from "./settings.js";
+import { EnvVarEntry, ToolchainSettings } from "./settings.js";
 
 export type ProjectTemplate = "cpp" | "python" | "react";
 export type TargetKind = "cmake" | "cpp" | "c" | "python" | "node" | "custom";
@@ -47,8 +47,13 @@ function resolveInside(baseDir: string, relPath: string): string {
   return resolved;
 }
 
-function buildAugmentedEnv(toolchain: ToolchainSettings): NodeJS.ProcessEnv {
+function buildAugmentedEnv(toolchain: ToolchainSettings, envVars: EnvVarEntry[] = []): NodeJS.ProcessEnv {
   const env = { ...process.env };
+  for (const entry of envVars) {
+    if (entry.key && entry.key !== "PATH") {
+      env[entry.key] = entry.value;
+    }
+  }
   if (toolchain.extraPaths.length > 0) {
     const existing = env.PATH || "";
     env.PATH = [...toolchain.extraPaths, existing].filter(Boolean).join(path.delimiter);
@@ -700,9 +705,10 @@ createRoot(document.getElementById("root")).render(<App />);
 export async function buildProjectTarget(
   projectDir: string,
   targetId: string,
-  toolchain: ToolchainSettings
+  toolchain: ToolchainSettings,
+  envVars: EnvVarEntry[] = []
 ): Promise<ExecResult> {
-  const env = buildAugmentedEnv(toolchain);
+  const env = buildAugmentedEnv(toolchain, envVars);
   const targets = loadProjectTargets(projectDir);
   const target = targets.find((t) => t.id === targetId) || targets[0];
   if (!target) {
@@ -847,9 +853,10 @@ export async function buildProjectTarget(
 export async function runProjectTarget(
   projectDir: string,
   targetId: string,
-  toolchain: ToolchainSettings
+  toolchain: ToolchainSettings,
+  envVars: EnvVarEntry[] = []
 ): Promise<ExecResult> {
-  const env = buildAugmentedEnv(toolchain);
+  const env = buildAugmentedEnv(toolchain, envVars);
   const targets = loadProjectTargets(projectDir);
   const target = targets.find((t) => t.id === targetId) || targets[0];
   if (!target) {
@@ -948,7 +955,8 @@ export async function runWorkspaceTerminalCommand(
   projectDir: string,
   commandLine: string,
   toolchain: ToolchainSettings,
-  sessionId?: string
+  sessionId?: string,
+  envVars: EnvVarEntry[] = []
 ): Promise<ExecResult & { cwd?: string; relCwd?: string; shell?: string; user?: string; host?: string }> {
   const trimmed = String(commandLine || "").trim();
   const meta = getDeviceTerminalMeta(projectDir, sessionId);
@@ -956,7 +964,7 @@ export async function runWorkspaceTerminalCommand(
     return { ok: true, exitCode: 0, command: "", stdout: "", stderr: "", durationMs: 0, diagnostics: [], ...meta };
   }
 
-  const env = buildAugmentedEnv(toolchain);
+  const env = buildAugmentedEnv(toolchain, envVars);
   const key = sessionId || projectDir;
   let currentCwd = meta.cwd;
 

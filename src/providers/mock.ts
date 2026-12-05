@@ -5,12 +5,226 @@ export class MockProvider extends ModelProvider {
     super(modelName);
   }
 
+  private buildOfflineFix(userPrompt: string): Record<string, unknown> {
+    const fileMatch = userPrompt.match(/^File:\s*(.+)$/m);
+    const rangeMatch = userPrompt.match(/^TargetLines:\s*(\d+)-(\d+)$/m);
+    const titleMatch = userPrompt.match(/^Title:\s*(.+)$/m);
+    const fixHintMatch = userPrompt.match(/^SuggestedFix:\s*([\s\S]*?)\n(?:---|$)/m);
+
+    const filePath = (fileMatch?.[1] || "").trim();
+    const sLine = Math.max(1, Number(rangeMatch?.[1] || 1));
+    const eLine = Math.max(sLine, Number(rangeMatch?.[2] || sLine));
+    const title = (titleMatch?.[1] || "").toLowerCase();
+    const suggestedFix = (fixHintMatch?.[1] || "").trim();
+
+    const lineMap = new Map<number, string>();
+    for (const m of userPrompt.matchAll(/^\s*(\d+)\s*\|\s?(.*)$/gm)) {
+      lineMap.set(Number(m[1]), m[2]);
+    }
+
+    const firstLine = lineMap.get(sLine) ?? "";
+    const indent = (firstLine.match(/^(\s*)/)?.[1]) || "";
+    const ext = filePath.split(".").pop()?.toLowerCase() || "";
+
+    // 1. C/C++ malloc/calloc early return leak -> insert free(var) before early return
+    if (["c", "cpp", "cc", "cxx", "h", "hpp"].includes(ext) && (title.includes("leak") || title.includes("allocation") || title.includes("memory"))) {
+      let allocVar = "buffer";
+      for (let ln = Math.max(1, sLine - 15); ln <= eLine; ln++) {
+        const text = lineMap.get(ln) || "";
+        const allocM = text.match(/\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:\([^)]+\)\s*)?(?:malloc|calloc|realloc)\s*\(/);
+        if (allocM) {
+          allocVar = allocM[1];
+          break;
+        }
+      }
+      for (let ln = sLine; ln <= Math.min(eLine + 10, sLine + 30); ln++) {
+        const text = lineMap.get(ln);
+        const prevText = lineMap.get(ln - 1) || "";
+        if (new RegExp(`if\\s*\\(\\s*!\\s*${allocVar}\\b`).test(prevText)) continue;
+        if (text && /\breturn\s+(?:nullptr|NULL|-1|false|0)\s*;/.test(text.trim())) {
+          const retIndent = (text.match(/^(\s*)/)?.[1]) || indent;
+          return {
+            startLine: ln,
+            endLine: ln,
+            replacementCode: `${retIndent}free(${allocVar});\n${text}`,
+            explanation: `Freed heap pointer '${allocVar}' immediately before early return on line ${ln}.`,
+          };
+        }
+      }
+    }
+
+    // 2. Hardcoded secret / password literal -> read from environment
+    for (let ln = sLine; ln <= eLine; ln++) {
+      const text = lineMap.get(ln) || "";
+      const secM = text.match(/^(\s*)((?:(?:export\s+)?(?:const|let|var)\s+)?)([A-Za-z_][A-Za-z0-9_]*)\s*=\s*['"][^'"]{4,}['"](\s*;?)\s*(?:#.*|\/\/.*)?$/);
+      if (secM && (title.includes("secret") || title.includes("credential") || title.includes("password") || /key|token|secret|pass|pwd/i.test(secM[3]))) {
+        const [, lIndent, declPrefix, varName, semi] = secM;
+        if (ext === "py") {
+          return {
+            startLine: ln,
+            endLine: ln,
+            replacementCode: `${lIndent}${varName} = os.environ.get("${varName}", "")`,
+            explanation: `Replaced hardcoded '${varName}' literal with os.environ.get("${varName}", "").`,
+          };
+        }
+        return {
+          startLine: ln,
+          endLine: ln,
+          replacementCode: `${lIndent}${declPrefix || "const "}${varName} = process.env.${varName} || ""${semi || ";"}`,
+          explanation: `Replaced hardcoded '${varName}' literal with process.env.${varName}.`,
+        };
+      }
+    }
+
+    // 3. Python SQL injection f-string -> parameterized sqlite query
+    if (ext === "py" && (title.includes("sql") || /f["'](?:SELECT|INSERT|UPDATE|DELETE)\b/i.test(firstLine))) {
+      const fMatch = firstLine.match(/^(\s*)(?:query\s*=\s*)?f(["'])([\s\S]*)\2\s*$/);
+      if (fMatch) {
+        const [, lIndent, , rawSql] = fMatch;
+        const params: string[] = [];
+        const paramSql = rawSql.replace(/['"]?\{([A-Za-z_][A-Za-z0-9_.]*)\}['"]?/g, (_full, expr) => {
+          params.push(expr);
+          return "?";
+        });
+        const nextLine = lineMap.get(sLine + 1) || "";
+        const executesQueryVar = /\bcursor\.execute\s*\(\s*query\s*\)/.test(nextLine);
+        if (executesQueryVar && params.length > 0) {
+          return {
+            startLine: sLine,
+            endLine: sLine + 1,
+            replacementCode: `${lIndent}cursor.execute("${paramSql}", (${params.join(", ")}${params.length === 1 ? "," : ""}))`,
+            explanation: "Converted formatted SQL query string into a parameterized cursor.execute() call.",
+          };
+        }
+        if (params.length > 0) {
+          return {
+            startLine: sLine,
+            endLine: sLine,
+            replacementCode: `${lIndent}cursor.execute("${paramSql}", (${params.join(", ")}${params.length === 1 ? "," : ""}))`,
+            explanation: "Converted formatted SQL string into a parameterized query.",
+          };
+        }
+      }
+    }
+
+    // 4. Python unclosed sqlite3.connect -> add finally: conn.close()
+    if (ext === "py" && /sqlite3\.connect\s*\(/.test(firstLine)) {
+      const connVar = firstLine.match(/([A-Za-z_][A-Za-z0-9_]*)\s*=\s*sqlite3\.connect/)?.[1] || "conn";
+      let tryLine = -1;
+      let tryIndent = indent;
+      let lastBodyLine = sLine;
+      for (let ln = sLine + 1; ln <= sLine + 25; ln++) {
+        const t = lineMap.get(ln);
+        if (t === undefined) break;
+        const trimmed = t.trim();
+        if (/^def\s+|^class\s+/.test(trimmed)) break;
+        if (/^try\s*:/.test(trimmed) && tryLine === -1) {
+          tryLine = ln;
+          tryIndent = (t.match(/^(\s*)/)?.[1]) || indent;
+        }
+        if (trimmed && !trimmed.startsWith("#")) lastBodyLine = ln;
+      }
+      if (tryLine !== -1 && lastBodyLine >= tryLine) {
+        const lastText = lineMap.get(lastBodyLine) || "";
+        return {
+          startLine: lastBodyLine,
+          endLine: lastBodyLine,
+          replacementCode: `${lastText}\n${tryIndent}finally:\n${tryIndent}    ${connVar}.close()`,
+          explanation: `Added finally block to guarantee ${connVar}.close() is called.`,
+        };
+      }
+    }
+
+    // 5. Python bare except:
+    if (ext === "py" && /^\s*except\s*:\s*(?:#.*)?$/.test(firstLine)) {
+      const hasSqlite = Array.from(lineMap.values()).some((l) => l.includes("sqlite3"));
+      const excType = hasSqlite ? "sqlite3.Error" : "Exception";
+      return {
+        startLine: sLine,
+        endLine: sLine,
+        replacementCode: `${indent}except ${excType} as err:`,
+        explanation: `Replaced bare except clause with '${excType} as err'.`,
+      };
+    }
+
+    // 6. Python print() -> logging.info()
+    if (ext === "py" && /^\s*print\s*\(/.test(firstLine)) {
+      return {
+        startLine: sLine,
+        endLine: sLine,
+        replacementCode: firstLine.replace(/\bprint\s*\(/, "logging.info("),
+        explanation: "Replaced print() call with structured logging.info().",
+      };
+    }
+
+    // 7. JS/TS quick fixes
+    if (["js", "jsx", "ts", "tsx"].includes(ext)) {
+      if (/\bvar\s+/.test(firstLine)) {
+        return {
+          startLine: sLine,
+          endLine: sLine,
+          replacementCode: firstLine.replace(/\bvar\b/, "const"),
+          explanation: "Replaced function-scoped 'var' with block-scoped 'const'.",
+        };
+      }
+      if (/\.innerHTML\s*=/.test(firstLine)) {
+        return {
+          startLine: sLine,
+          endLine: sLine,
+          replacementCode: firstLine.replace(/\.innerHTML\s*=/, ".textContent ="),
+          explanation: "Replaced unsafe .innerHTML assignment with .textContent.",
+        };
+      }
+      if (/[^=!]==[^=]/.test(firstLine) || /[^!]!=[^=]/.test(firstLine)) {
+        return {
+          startLine: sLine,
+          endLine: sLine,
+          replacementCode: firstLine.replace(/([^=!])==([^=])/g, "$1===$2").replace(/([^!])!=([^=])/g, "$1!==$2"),
+          explanation: "Replaced loose equality with strict equality.",
+        };
+      }
+      if (/catch\s*\([^)]*\)\s*\{\s*\}/.test(firstLine)) {
+        return {
+          startLine: sLine,
+          endLine: sLine,
+          replacementCode: firstLine.replace(/\{\s*\}/, "{\n" + indent + "  console.error(err);\n" + indent + "}"),
+          explanation: "Added error logging inside empty catch block.",
+        };
+      }
+    }
+
+    // 8. Fallback to concrete non-comment suggestedFix if provided
+    if (suggestedFix && !suggestedFix.startsWith("//") && !suggestedFix.startsWith("Move secret into")) {
+      const reindented = suggestedFix
+        .split(/\r?\n/)
+        .map((l) => (l.trim() ? `${indent}${l.replace(/^\s+/, "")}` : l))
+        .join("\n");
+      return {
+        startLine: sLine,
+        endLine: eLine,
+        replacementCode: reindented,
+        explanation: "Applied suggested remediation for this issue.",
+      };
+    }
+
+    return {
+      startLine: sLine,
+      endLine: sLine,
+      replacementCode: `${firstLine}  ${ext === "py" ? "#" : "//"} TODO(veriq): ${title || "Review and remediate finding"}`,
+      explanation: "Annotated target line for review; select a cloud or local LLM for custom refactoring.",
+    };
+  }
+
   async analyze(
     systemPrompt: string,
     userPrompt: string,
     _responseSchema?: Record<string, unknown>,
     _temperature: number = 0.1
   ): Promise<Record<string, unknown>> {
+    if (systemPrompt.includes("replacementCode")) {
+      return this.buildOfflineFix(userPrompt);
+    }
+
     const hasCustomInstructions =
       systemPrompt.includes("CUSTOM REVIEW & EXTENSION INSTRUCTIONS") ||
       userPrompt.includes("Active instructions.md");

@@ -34,6 +34,15 @@ const PROTECTED_ROOTS = new Set(["src", "node_modules", "dist", ".git", ".veriq_
 const PROTECTED_FILES = new Set(["package.json", "package-lock.json", "tsconfig.json", ".env", ".env.example"]);
 
 const app = express();
+app.disable("etag");
+app.use((req: Request, res: Response, next: express.NextFunction) => {
+  if (req.path === "/" || req.path.startsWith("/api")) {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+    res.setHeader("Pragma", "no-cache");
+    res.setHeader("Expires", "0");
+  }
+  next();
+});
 app.use(express.json({ limit: "10mb" }));
 
 // Serve open-source VS Code Monaco Editor assets locally (zero external CDN dependency)
@@ -183,6 +192,8 @@ async function executeReview(options?: {
   let provider;
   let agentInstructions: string | undefined;
   let agentName = "Veriq Reviewer";
+  let providerType = options?.providerName || "mock";
+  let resolvedModelId = "mock-evaluator";
   if (options?.modelId) {
     const profile = modelRegistry.get(options.modelId);
     if (!profile) {
@@ -191,16 +202,20 @@ async function executeReview(options?: {
     provider = getProviderFromProfile(profile);
     agentInstructions = profile.systemInstructions;
     agentName = profile.name;
+    providerType = profile.providerType;
+    resolvedModelId = profile.modelId;
   } else {
     provider = getProvider(options?.providerName);
     agentName = provider.modelName || "Veriq Reviewer";
+    resolvedModelId = provider.modelName || "unknown";
   }
 
   const engine = new ReviewEngine(
     provider,
     new CacheManager(),
     options?.enableCache ?? true,
-    agentName
+    agentName,
+    { providerType, modelId: resolvedModelId }
   );
 
   if (options?.files && typeof options.files === "object") {
@@ -317,8 +332,11 @@ app.get("/api/settings", (_req: Request, res: Response) => {
 
 app.put("/api/settings", (req: Request, res: Response) => {
   try {
-    const body = (req.body || {}) as { toolchain?: Record<string, unknown> };
-    const updated = settingsStore.updateToolchain(body.toolchain || {});
+    const body = (req.body || {}) as { toolchain?: Record<string, unknown>; envVars?: unknown };
+    const updated = settingsStore.updateSettings({
+      toolchain: body.toolchain,
+      envVars: body.envVars,
+    });
     res.json(updated);
   } catch (err) {
     res.status(400).json({ error: String(err) });
@@ -355,7 +373,8 @@ app.post("/api/build/compile", async (req: Request, res: Response) => {
   try {
     const body = (req.body || {}) as { root?: string; targetId?: string };
     const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
-    const result = await buildProjectTarget(fullPath, String(body.targetId || ""), settingsStore.get().toolchain);
+    const cfg = settingsStore.get();
+    const result = await buildProjectTarget(fullPath, String(body.targetId || ""), cfg.toolchain, cfg.envVars);
     res.json(result);
   } catch (err) {
     res.status(400).json({ error: String(err) });
@@ -366,7 +385,8 @@ app.post("/api/build/run", async (req: Request, res: Response) => {
   try {
     const body = (req.body || {}) as { root?: string; targetId?: string };
     const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
-    const result = await runProjectTarget(fullPath, String(body.targetId || ""), settingsStore.get().toolchain);
+    const cfg = settingsStore.get();
+    const result = await runProjectTarget(fullPath, String(body.targetId || ""), cfg.toolchain, cfg.envVars);
     res.json(result);
   } catch (err) {
     res.status(400).json({ error: String(err) });
@@ -389,11 +409,13 @@ app.post("/api/terminal/exec", async (req: Request, res: Response) => {
     const body = (req.body || {}) as { root?: string; command?: string; sessionId?: string };
     const rootName = body.root || "demo_repo";
     const { fullPath } = resolveWorkspaceFolder(rootName);
+    const cfg = settingsStore.get();
     const result = await runWorkspaceTerminalCommand(
       fullPath,
       String(body.command || ""),
-      settingsStore.get().toolchain,
-      body.sessionId || rootName
+      cfg.toolchain,
+      body.sessionId || rootName,
+      cfg.envVars
     );
     res.json(result);
   } catch (err) {
@@ -658,6 +680,165 @@ app.delete("/api/models/:id", (req: Request, res: Response) => {
   res.json({ models: modelRegistry.list(), envStatus: modelRegistry.getEnvStatus() });
 });
 
+function validateLlmEndpointUrl(raw: string): string | null {
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    const host = u.hostname.toLowerCase();
+    if (host === "169.254.169.254" || host === "metadata.google.internal") return null;
+    return u.toString().replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
+async function parseUpstreamJson<T = Record<string, unknown>>(resp: globalThis.Response, label: string): Promise<T> {
+  const text = await resp.text();
+  const trimmed = text.trim();
+  if (!trimmed) return {} as T;
+  if (trimmed.startsWith("<")) {
+    throw new Error(`${label} returned HTML instead of JSON (HTTP ${resp.status}). Check the endpoint URL or server status.`);
+  }
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error(`${label} returned invalid JSON (HTTP ${resp.status}).`);
+  }
+}
+
+app.get("/api/models/discover-local", async (req: Request, res: Response) => {
+  const customUrlRaw = typeof req.query.customUrl === "string" ? req.query.customUrl.trim() : "";
+  const customUrl = customUrlRaw ? validateLlmEndpointUrl(customUrlRaw) : null;
+  if (customUrlRaw && !customUrl) {
+    res.status(400).json({ error: "Invalid custom endpoint URL. Must start with http:// or https://." });
+    return;
+  }
+
+  const ollamaCandidates = new Set<string>([
+    process.env.OLLAMA_HOST ? process.env.OLLAMA_HOST.replace(/\/+$/, "") : "",
+    "http://localhost:11434",
+    "http://127.0.0.1:11434",
+  ].filter(Boolean));
+
+  const openaiCandidates = new Set<string>([
+    process.env.OPENAI_BASE_URL ? process.env.OPENAI_BASE_URL.replace(/\/+$/, "") : "",
+    "http://localhost:1234/v1",
+    "http://localhost:8000/v1",
+    "http://localhost:8080/v1",
+  ].filter((u) => Boolean(u) && !u.includes("api.openai.com")));
+
+  if (customUrl) {
+    if (customUrl.endsWith("/v1")) {
+      openaiCandidates.add(customUrl);
+    } else {
+      ollamaCandidates.add(customUrl);
+      openaiCandidates.add(`${customUrl}/v1`);
+    }
+  }
+
+  const servers: Array<{
+    kind: "ollama" | "openai-compatible";
+    label: string;
+    baseUrl: string;
+    online: boolean;
+    models: Array<{ id: string; label: string; size?: string }>;
+  }> = [];
+
+  const probeOllama = async (baseUrl: string) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1600);
+    try {
+      const resp = await fetch(`${baseUrl}/api/tags`, { signal: controller.signal });
+      if (!resp.ok) return;
+      const data = await parseUpstreamJson<{
+        models?: Array<{ name?: string; model?: string; size?: number; details?: { parameter_size?: string } }>;
+      }>(resp, "Ollama");
+      const models = (data.models || [])
+        .map((m) => {
+          const id = m.name || m.model || "";
+          const param = m.details?.parameter_size ? ` (${m.details.parameter_size})` : "";
+          const gb = typeof m.size === "number" && m.size > 0 ? ` · ${(m.size / 1e9).toFixed(1)} GB` : "";
+          return { id, label: `${id}${param}`, size: gb.replace(/^ · /, "") };
+        })
+        .filter((m) => m.id);
+      servers.push({
+        kind: "ollama",
+        label: "Ollama",
+        baseUrl,
+        online: true,
+        models,
+      });
+    } catch {
+      // Offline or unreachable
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const probeOpenAiCompat = async (baseUrl: string) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1600);
+    try {
+      const resp = await fetch(`${baseUrl}/models`, { signal: controller.signal });
+      if (!resp.ok) return;
+      const data = await parseUpstreamJson<{ data?: Array<{ id?: string }> }>(resp, "OpenAI-compatible server");
+      const models = (data.data || [])
+        .map((m) => ({ id: m.id || "", label: m.id || "" }))
+        .filter((m) => m.id);
+      servers.push({
+        kind: "openai-compatible",
+        label: baseUrl.includes(":1234") ? "LM Studio" : "Local OpenAI-Compatible",
+        baseUrl,
+        online: true,
+        models,
+      });
+    } catch {
+      // Offline or unreachable
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  await Promise.all([
+    ...Array.from(ollamaCandidates).map((u) => probeOllama(u)),
+    ...Array.from(openaiCandidates).map((u) => probeOpenAiCompat(u)),
+  ]);
+
+  res.json({
+    servers,
+    scannedAt: new Date().toISOString(),
+  });
+});
+
+app.post("/api/models/use-local", (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as {
+      providerType?: "ollama" | "openai-compatible";
+      modelId?: string;
+      baseUrl?: string;
+      name?: string;
+    };
+    if (body.providerType !== "ollama" && body.providerType !== "openai-compatible") {
+      res.status(400).json({ error: "Provider type must be 'ollama' or 'openai-compatible'." });
+      return;
+    }
+    const cleanUrl = validateLlmEndpointUrl(String(body.baseUrl || ""));
+    if (!cleanUrl) {
+      res.status(400).json({ error: "Invalid base URL." });
+      return;
+    }
+    const model = modelRegistry.upsertLocalModel({
+      providerType: body.providerType,
+      modelId: String(body.modelId || ""),
+      baseUrl: cleanUrl,
+      name: body.name,
+    });
+    res.json({ model, models: modelRegistry.list(), envStatus: modelRegistry.getEnvStatus() });
+  } catch (err) {
+    res.status(400).json({ error: String(err) });
+  }
+});
+
 app.post("/api/models/:id/test", async (req: Request, res: Response) => {
   const profile = modelRegistry.get(String(req.params.id || ""));
   if (!profile) {
@@ -665,8 +846,15 @@ app.post("/api/models/:id/test", async (req: Request, res: Response) => {
     return;
   }
 
+  const start = Date.now();
+
   if (profile.providerType === "mock") {
-    res.json({ ok: true, message: "Mock evaluator ready (offline)." });
+    res.json({
+      ok: true,
+      reply: "OK",
+      latencyMs: Date.now() - start,
+      message: 'Confirmed — Local Rule Evaluator replied: "OK".',
+    });
     return;
   }
 
@@ -679,35 +867,175 @@ app.post("/api/models/:id/test", async (req: Request, res: Response) => {
   }
 
   if (profile.providerType === "claude") {
-    const keySet = profile.envKeyVar ? Boolean(process.env[profile.envKeyVar]) : false;
+    const apiKey = profile.envKeyVar ? process.env[profile.envKeyVar] : process.env.ANTHROPIC_API_KEY;
+    if (!apiKey) {
+      res.json({
+        ok: false,
+        message: `${profile.envKeyVar || "ANTHROPIC_API_KEY"} is not set in server environment.`,
+      });
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const resp = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": apiKey,
+          "anthropic-version": "2023-06-01",
+        },
+        body: JSON.stringify({
+          model: profile.modelId,
+          max_tokens: 16,
+          temperature: 0,
+          messages: [{ role: "user", content: "Reply with the single word OK." }],
+        }),
+        signal: controller.signal,
+      });
+      const latencyMs = Date.now() - start;
+      if (!resp.ok) {
+        const errText = await resp.text();
+        res.json({
+          ok: false,
+          latencyMs,
+          message: `Claude API error (HTTP ${resp.status}): ${errText.slice(0, 180)}`,
+        });
+        return;
+      }
+      const data = await parseUpstreamJson<{ content?: Array<{ type?: string; text?: string }> }>(resp, "Claude API");
+      const reply = (data.content || [])
+        .filter((b) => b.type === "text")
+        .map((b) => b.text || "")
+        .join("")
+        .trim();
+      res.json({
+        ok: Boolean(reply),
+        reply: reply.slice(0, 80),
+        latencyMs,
+        message: reply
+          ? `Confirmed (${latencyMs}ms) — ${profile.modelId} replied: "${reply.slice(0, 60)}"`
+          : `${profile.modelId} returned an empty reply.`,
+      });
+    } catch (err) {
+      res.json({
+        ok: false,
+        latencyMs: Date.now() - start,
+        message: `Claude request failed: ${String(err)}`,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    return;
+  }
+
+  if (profile.providerType === "ollama") {
+    const base = (profile.baseUrl || "http://localhost:11434").replace(/\/+$/, "");
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    const token = profile.envKeyVar ? process.env[profile.envKeyVar] : undefined;
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+      const resp = await fetch(`${base}/api/generate`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          model: profile.modelId,
+          prompt: "Reply with the single word OK.",
+          stream: false,
+          options: { num_predict: 12, temperature: 0 },
+        }),
+        signal: controller.signal,
+      });
+      const latencyMs = Date.now() - start;
+      if (!resp.ok) {
+        const errText = await resp.text();
+        res.json({
+          ok: false,
+          latencyMs,
+          message: `Ollama error (HTTP ${resp.status}): ${errText.slice(0, 180)}`,
+        });
+        return;
+      }
+      const data = await parseUpstreamJson<{ response?: string }>(resp, "Ollama");
+      const reply = (data.response || "").trim();
+      res.json({
+        ok: Boolean(reply),
+        reply: reply.slice(0, 80),
+        latencyMs,
+        message: reply
+          ? `Confirmed (${latencyMs}ms) — ${profile.modelId} replied: "${reply.slice(0, 60)}"`
+          : `Ollama (${profile.modelId}) returned an empty reply.`,
+      });
+    } catch (err) {
+      res.json({
+        ok: false,
+        latencyMs: Date.now() - start,
+        message: `Unreachable (${base}): ${String(err)}`,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    return;
+  }
+
+  // OpenAI-compatible (OpenAI, LM Studio, vLLM, etc.)
+  const base = (profile.baseUrl || "http://localhost:1234/v1").replace(/\/+$/, "");
+  const endpoint = base.endsWith("/chat/completions") ? base : `${base}/chat/completions`;
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const token = profile.envKeyVar ? process.env[profile.envKeyVar] : undefined;
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  if (base.includes("api.openai.com") && !token) {
     res.json({
-      ok: keySet,
-      message: keySet
-        ? `${profile.envKeyVar} is configured on server.`
-        : `${profile.envKeyVar || "API key"} is not set in server environment.`,
+      ok: false,
+      message: `${profile.envKeyVar || "OPENAI_API_KEY"} is not set in server environment.`,
     });
     return;
   }
 
-  const base = (profile.baseUrl || (profile.providerType === "ollama" ? "http://localhost:11434" : "http://localhost:1234/v1")).replace(/\/+$/, "");
-  const checkUrl = profile.providerType === "ollama" ? `${base}/api/tags` : `${base}/models`;
-  const headers: Record<string, string> = {};
-  const token = profile.envKeyVar ? process.env[profile.envKeyVar] : undefined;
-  if (token) headers.Authorization = `Bearer ${token}`;
-
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), 15000);
   try {
-    const resp = await fetch(checkUrl, { headers, signal: controller.signal });
+    const resp = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: profile.modelId,
+        max_tokens: 16,
+        temperature: 0,
+        messages: [{ role: "user", content: "Reply with the single word OK." }],
+      }),
+      signal: controller.signal,
+    });
+    const latencyMs = Date.now() - start;
+    if (!resp.ok) {
+      const errText = await resp.text();
+      res.json({
+        ok: false,
+        latencyMs,
+        message: `Endpoint error (HTTP ${resp.status}): ${errText.slice(0, 180)}`,
+      });
+      return;
+    }
+    const data = await parseUpstreamJson<{
+      choices?: Array<{ message?: { content?: string } }>;
+    }>(resp, "OpenAI-compatible endpoint");
+    const reply = (data.choices?.[0]?.message?.content || "").trim();
     res.json({
-      ok: resp.ok,
-      message: resp.ok
-        ? `Connected to ${base} (HTTP ${resp.status}).`
-        : `Endpoint responded with HTTP ${resp.status}.`,
+      ok: Boolean(reply),
+      reply: reply.slice(0, 80),
+      latencyMs,
+      message: reply
+        ? `Confirmed (${latencyMs}ms) — ${profile.modelId} replied: "${reply.slice(0, 60)}"`
+        : `${profile.modelId} returned an empty reply.`,
     });
   } catch (err) {
     res.json({
       ok: false,
+      latencyMs: Date.now() - start,
       message: `Unreachable (${base}): ${String(err)}`,
     });
   } finally {
@@ -733,7 +1061,7 @@ app.get("/api/extensions/marketplace", async (req: Request, res: Response) => {
       res.status(502).json({ error: `Open VSX returned HTTP ${resp.status}` });
       return;
     }
-    const data = (await resp.json()) as {
+    const data = await parseUpstreamJson<{
       extensions?: Array<{
         namespace?: string;
         name?: string;
@@ -744,7 +1072,7 @@ app.get("/api/extensions/marketplace", async (req: Request, res: Response) => {
         verified?: boolean;
         url?: string;
       }>;
-    };
+    }>(resp, "Open VSX");
 
     const installedIds = new Set(extensionRegistry.list().map((e) => e.id));
     const items = (data.extensions || []).map((item) => {
@@ -885,7 +1213,7 @@ app.post("/api/extensions/install-openvsx", async (req: Request, res: Response) 
       return;
     }
 
-    const meta = (await metaResp.json()) as {
+    const meta = await parseUpstreamJson<{
       displayName?: string;
       version?: string;
       description?: string;
@@ -894,7 +1222,7 @@ app.post("/api/extensions/install-openvsx", async (req: Request, res: Response) 
       categories?: string[];
       tags?: string[];
       files?: { manifest?: string; download?: string };
-    };
+    }>(metaResp, "Open VSX");
 
     let languages: string[] = [];
     let themeData:
@@ -911,12 +1239,12 @@ app.post("/api/extensions/install-openvsx", async (req: Request, res: Response) 
       try {
         const manResp = await fetch(meta.files.manifest, { signal: controller.signal });
         if (manResp.ok) {
-          const manifest = (await manResp.json()) as {
+          const manifest = await parseUpstreamJson<{
             contributes?: {
               languages?: Array<{ id?: string }>;
               themes?: Array<{ label?: string; uiTheme?: string; path?: string }>;
             };
-          };
+          }>(manResp, "Open VSX manifest");
           languages = (manifest.contributes?.languages || [])
             .map((l) => l.id || "")
             .filter(Boolean);
@@ -1197,9 +1525,182 @@ app.post("/api/review/file", async (req: Request, res: Response) => {
       file: filePath,
       findings: report.findings.filter((f) => f.file === filePath),
       duration_seconds: report.duration_seconds,
+      generated_by: report.generated_by,
     });
   } catch (err) {
     res.status(400).json({ error: String(err) });
+  }
+});
+
+const FIX_JSON_SCHEMA: Record<string, unknown> = {
+  type: "object",
+  properties: {
+    startLine: { type: "integer", description: "1-indexed start line number to replace" },
+    endLine: { type: "integer", description: "1-indexed inclusive end line number to replace" },
+    replacementCode: { type: "string", description: "Exact replacement code for startLine..endLine preserving indentation" },
+    explanation: { type: "string", description: "Short plain-language explanation of the fix" },
+  },
+  required: ["startLine", "endLine", "replacementCode", "explanation"],
+};
+
+app.post("/api/review/fix", async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as {
+      root?: string;
+      file?: string;
+      content?: string;
+      lineStart?: number;
+      lineEnd?: number;
+      applyToFile?: boolean;
+      finding?: {
+        title?: string;
+        explanation?: string;
+        category?: string;
+        severity?: string;
+        suggested_fix?: string;
+      };
+      modelId?: string;
+    };
+
+    const filePath = String(body.file || "").trim();
+    if (!filePath) {
+      res.status(400).json({ error: "File path is required." });
+      return;
+    }
+
+    let content = typeof body.content === "string" ? body.content : undefined;
+    let targetOnDisk: string | null = null;
+    if (body.root) {
+      const { fullPath } = resolveWorkspaceFolder(body.root);
+      targetOnDisk = resolveSafeChildPath(fullPath, filePath);
+    }
+    if (content === undefined && targetOnDisk) {
+      if (!fs.existsSync(targetOnDisk) || !fs.statSync(targetOnDisk).isFile()) {
+        res.status(404).json({ error: `File not found: ${filePath}` });
+        return;
+      }
+      content = fs.readFileSync(targetOnDisk, "utf-8");
+    }
+    if (typeof content !== "string") {
+      res.status(400).json({ error: "File content or workspace root is required." });
+      return;
+    }
+
+    const lines = content.split(/\r?\n/);
+    const totalLines = Math.max(1, lines.length);
+    const reqStart = Math.max(1, Math.min(totalLines, Number(body.lineStart || 1)));
+    const reqEnd = Math.max(reqStart, Math.min(totalLines, Number(body.lineEnd || reqStart)));
+
+    const ctxFrom = Math.max(1, reqStart - 25);
+    const ctxTo = Math.min(totalLines, reqEnd + 25);
+    const numberedContext = lines
+      .slice(ctxFrom - 1, ctxTo)
+      .map((line, i) => `${ctxFrom + i} | ${line}`)
+      .join("\n");
+
+    const profile =
+      (body.modelId ? modelRegistry.get(body.modelId) : undefined) ||
+      modelRegistry.get("mock-default") ||
+      modelRegistry.list()[0];
+    if (!profile) {
+      res.status(500).json({ error: "No AI model profile is configured." });
+      return;
+    }
+
+    const provider = getProviderFromProfile(profile);
+    const customInst = profile.systemInstructions?.trim()
+      ? `\nAdditional agent instructions:\n${profile.systemInstructions.trim()}\n`
+      : "";
+
+    const fixSystemPrompt =
+      `You are a precise code-fixing assistant inside a code editor.\n` +
+      `Your task is to fix ONLY the reported issue at or near the target lines, preserving surrounding behavior, style, and indentation.\n` +
+      `Return valid JSON matching the schema with keys: startLine, endLine, replacementCode, explanation.\n` +
+      `startLine and endLine MUST be 1-indexed line numbers within [${ctxFrom}, ${ctxTo}] and replacementCode MUST be raw source code (no markdown fences) that replaces startLine..endLine cleanly.` +
+      customInst;
+
+    const finding = body.finding || {};
+    const fixUserPrompt =
+      `File: ${filePath}\n` +
+      `TargetLines: ${reqStart}-${reqEnd}\n` +
+      `Category: ${finding.category || "quality"}\n` +
+      `Severity: ${finding.severity || "medium"}\n` +
+      `Title: ${finding.title || "Code issue"}\n` +
+      `Details: ${finding.explanation || ""}\n` +
+      (finding.suggested_fix ? `SuggestedFix: ${finding.suggested_fix}\n` : "") +
+      `--- CONTEXT (${ctxFrom}-${ctxTo}) ---\n` +
+      `${numberedContext}\n` +
+      `--- END CONTEXT ---\n`;
+
+    let aiResult: Record<string, unknown>;
+    try {
+      aiResult = await provider.analyze(
+        fixSystemPrompt,
+        fixUserPrompt,
+        FIX_JSON_SCHEMA,
+        profile.temperature ?? 0.1
+      );
+    } catch (err) {
+      res.status(502).json({
+        error: err instanceof Error ? err.message : String(err),
+        generated_by: {
+          agentName: profile.name,
+          providerType: profile.providerType,
+          modelId: profile.modelId,
+        },
+      });
+      return;
+    }
+
+    const startLine = Math.max(1, Math.min(totalLines, Number(aiResult.startLine) || reqStart));
+    const endLine = Math.max(startLine, Math.min(totalLines, Number(aiResult.endLine) || reqEnd));
+    let replacementCode = typeof aiResult.replacementCode === "string" ? aiResult.replacementCode : "";
+    // Strip accidental markdown fences if a model included them
+    replacementCode = replacementCode.replace(/^```[a-zA-Z0-9_-]*\r?\n/, "").replace(/\r?\n```$/, "");
+
+    if (!replacementCode.trim()) {
+      res.status(502).json({
+        error: `${profile.name} returned an empty code fix.`,
+        generated_by: {
+          agentName: profile.name,
+          providerType: profile.providerType,
+          modelId: profile.modelId,
+        },
+      });
+      return;
+    }
+
+    const updatedLines = [...lines];
+    updatedLines.splice(startLine - 1, endLine - startLine + 1, ...replacementCode.split(/\r?\n/));
+    const updatedContent = updatedLines.join("\n");
+
+    let savedToDisk = false;
+    if (body.applyToFile && targetOnDisk) {
+      fs.mkdirSync(path.dirname(targetOnDisk), { recursive: true });
+      fs.writeFileSync(targetOnDisk, updatedContent, "utf-8");
+      savedToDisk = true;
+    }
+
+    res.json({
+      ok: true,
+      file: filePath,
+      startLine,
+      endLine,
+      replacementCode,
+      updatedContent,
+      savedToDisk,
+      explanation:
+        typeof aiResult.explanation === "string" && aiResult.explanation.trim()
+          ? aiResult.explanation.trim()
+          : `Fixed issue near line ${startLine}.`,
+      generated_by: {
+        agentName: profile.name,
+        providerType: profile.providerType,
+        modelId: profile.modelId,
+      },
+    });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
   }
 });
 
@@ -1266,6 +1767,23 @@ app.get("/", async (_req: Request, res: Response) => {
   } catch (err) {
     res.status(500).send(`Error running Veriq review: ${String(err)}`);
   }
+});
+
+app.use("/api", (_req: Request, res: Response) => {
+  res.status(404).json({ error: "API endpoint not found." });
+});
+
+app.use((err: unknown, req: Request, res: Response, next: express.NextFunction) => {
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  if (req.path.startsWith("/api")) {
+    res.status(400).json({ error: msg });
+    return;
+  }
+  res.status(500).send(`Server error: ${msg}`);
 });
 
 app.listen(PORT, HOST, () => {

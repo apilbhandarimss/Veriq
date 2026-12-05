@@ -35,6 +35,7 @@ export interface Finding {
   scanner: string;
   extension_id?: string;
   extension_name?: string;
+  generated_by?: string;
 }
 
 export interface ChangeCohort {
@@ -50,6 +51,13 @@ export interface TriageSummary {
   plain_english_summary: string;
 }
 
+export interface GeneratedByMeta {
+  agentName: string;
+  providerType: string;
+  modelId: string;
+  generatedAt: string;
+}
+
 export interface ReviewReport {
   repo_path: string;
   scanned_files_count: number;
@@ -59,6 +67,7 @@ export interface ReviewReport {
   findings: Finding[];
   duration_seconds: number;
   llm_error?: string;
+  generated_by?: GeneratedByMeta;
 }
 
 export function normalizeFinding(data: Record<string, unknown>): Finding {
@@ -78,6 +87,7 @@ export function normalizeFinding(data: Record<string, unknown>): Finding {
     scanner: String(data.scanner ?? "llm"),
     extension_id: data.extension_id ? String(data.extension_id) : undefined,
     extension_name: data.extension_name ? String(data.extension_name) : undefined,
+    generated_by: data.generated_by ? String(data.generated_by) : undefined,
   };
 }
 
