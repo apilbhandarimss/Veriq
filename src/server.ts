@@ -131,6 +131,11 @@ const BLOCKED_SYSTEM_PREFIXES = [
 const BLOCKED_BROWSE_NAMES = new Set(["proc", "sys", "dev", "etc", "System"]);
 const BLOCKED_HIDDEN_DIRS = new Set([".ssh", ".gnupg", ".aws", ".kube", ".docker", ".git", ".veriq_cache"]);
 
+function getErrorMessage(err: unknown): string {
+  if (err instanceof Error && err.message) return err.message;
+  return String(err);
+}
+
 function expandHomePath(raw: string): string {
   const trimmed = raw.trim();
   if (trimmed === "~") return os.homedir();
@@ -474,7 +479,7 @@ app.get("/api/session", async (_req: Request, res: Response) => {
       report,
     });
   } catch (err) {
-    res.status(500).json({ error: String(err) });
+    res.status(500).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -517,7 +522,7 @@ app.put("/api/session", (req: Request, res: Response) => {
       },
     });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -527,11 +532,13 @@ app.get("/api/fs/browse", (req: Request, res: Response) => {
     const rawDir = typeof req.query.dir === "string" ? req.query.dir.trim() : "";
     const defaultStartDir = path.isAbsolute(active.key)
       ? path.dirname(active.fullPath)
-      : os.homedir() && fs.existsSync(os.homedir())
-      ? os.homedir()
       : WORKSPACE_ROOT;
     const requested = rawDir ? expandHomePath(rawDir) : defaultStartDir;
-    const targetDir = path.resolve(requested);
+    let targetDir = path.resolve(requested);
+
+    if (fs.existsSync(targetDir) && fs.statSync(targetDir).isFile()) {
+      targetDir = path.dirname(targetDir);
+    }
 
     if (!fs.existsSync(targetDir) || !fs.statSync(targetDir).isDirectory()) {
       res.status(404).json({ error: `Directory does not exist: ${targetDir}` });
@@ -563,6 +570,25 @@ app.get("/api/fs/browse", (req: Request, res: Response) => {
       })
       .sort((a, b) => a.name.localeCompare(b.name));
 
+    const files =
+      targetDir === WORKSPACE_ROOT
+        ? []
+        : entries
+            .filter((e) => {
+              if (!e.isFile()) return false;
+              if (e.name.startsWith(".") || DEFAULT_IGNORES.has(e.name)) return false;
+              if (e.name.endsWith(".pem") || e.name === "id_rsa" || e.name === "id_ed25519") return false;
+              return true;
+            })
+            .map((e) => {
+              const full = path.join(targetDir, e.name);
+              const rootKey = targetDir.startsWith(WORKSPACE_ROOT + path.sep)
+                ? path.relative(WORKSPACE_ROOT, targetDir).split(path.sep).join("/")
+                : targetDir;
+              return { name: e.name, path: full, rootKey, filePath: e.name };
+            })
+            .sort((a, b) => a.name.localeCompare(b.name));
+
     const parentCandidate = path.dirname(targetDir);
     const parentDir = parentCandidate !== targetDir ? parentCandidate : null;
 
@@ -590,10 +616,61 @@ app.get("/api/fs/browse", (req: Request, res: Response) => {
       homeDir: os.homedir(),
       workspaceRoot: WORKSPACE_ROOT,
       folders,
+      files,
       recentFolders,
     });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+app.post("/api/fs/open-path", (req: Request, res: Response) => {
+  try {
+    const rawInput = expandHomePath(String((req.body as { path?: string })?.path || ""));
+    if (!rawInput || rawInput === ".") {
+      res.status(400).json({ error: "Enter a folder or file path." });
+      return;
+    }
+    const segments = rawInput.split(/[\\/]/);
+    if (segments.includes("..")) {
+      res.status(400).json({ error: "Parent directory traversal ('..') is not allowed." });
+      return;
+    }
+
+    const candidate = path.isAbsolute(rawInput)
+      ? path.resolve(rawInput)
+      : path.resolve(WORKSPACE_ROOT, rawInput.replace(/^\/+|\/+$/g, ""));
+
+    if (!fs.existsSync(candidate)) {
+      res.status(404).json({ error: `Path does not exist: ${rawInput}` });
+      return;
+    }
+
+    const stat = fs.statSync(candidate);
+    if (stat.isFile()) {
+      const parentDir = path.dirname(candidate);
+      if (parentDir === WORKSPACE_ROOT) {
+        res.status(400).json({
+          error: "Files in the Veriq IDE root cannot be opened as a project. Open a folder such as 'demo_repo' or a file in another folder.",
+        });
+        return;
+      }
+      const resolved = resolveWorkspaceFolder(parentDir);
+      const fileRel = path.basename(candidate);
+      resolveSafeChildPath(resolved.fullPath, fileRel);
+      res.json({ root: resolved.key, displayName: resolved.name, file: fileRel });
+      return;
+    }
+
+    if (stat.isDirectory()) {
+      const resolved = resolveWorkspaceFolder(rawInput);
+      res.json({ root: resolved.key, displayName: resolved.name, file: null });
+      return;
+    }
+
+    res.status(400).json({ error: `Unsupported path type: ${rawInput}` });
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -602,7 +679,7 @@ app.get("/api/workspace/folders", (_req: Request, res: Response) => {
   try {
     res.json({ folders: listWorkspaceFolders() });
   } catch (err) {
-    res.status(500).json({ error: String(err) });
+    res.status(500).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -617,7 +694,7 @@ app.post("/api/workspace/folders", (req: Request, res: Response) => {
     fs.mkdirSync(fullPath, { recursive: true });
     res.json({ name, folders: listWorkspaceFolders() });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -638,7 +715,7 @@ app.post("/api/workspace/scaffold", (req: Request, res: Response) => {
       targets: loadProjectTargets(projectDir),
     });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -656,7 +733,7 @@ app.put("/api/settings", (req: Request, res: Response) => {
     });
     res.json(updated);
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -671,7 +748,7 @@ app.get("/api/build/targets", (req: Request, res: Response) => {
     }
     res.json({ targets: loadProjectTargets(fullPath) });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -682,7 +759,7 @@ app.put("/api/build/targets", (req: Request, res: Response) => {
     const saved = saveProjectTargets(fullPath, Array.isArray(body.targets) ? body.targets : []);
     res.json({ targets: saved });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -694,7 +771,7 @@ app.post("/api/build/compile", async (req: Request, res: Response) => {
     const result = await buildProjectTarget(fullPath, String(body.targetId || ""), cfg.toolchain, cfg.envVars);
     res.json(result);
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -706,7 +783,7 @@ app.post("/api/build/run", async (req: Request, res: Response) => {
     const result = await runProjectTarget(fullPath, String(body.targetId || ""), cfg.toolchain, cfg.envVars);
     res.json(result);
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -717,7 +794,7 @@ app.get("/api/terminal/info", (req: Request, res: Response) => {
     const { fullPath } = resolveWorkspaceFolder(rootParam);
     res.json(getDeviceTerminalMeta(fullPath, sessionId));
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -736,7 +813,7 @@ app.post("/api/terminal/exec", async (req: Request, res: Response) => {
     );
     res.json(result);
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -760,7 +837,7 @@ app.get("/api/fs/tree", (req: Request, res: Response) => {
       tree: buildDirectoryTree(fullPath, fullPath),
     });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -838,7 +915,7 @@ app.get("/api/fs/search", (req: Request, res: Response) => {
     }
     res.json({ results: searchFolderFiles(fullPath, fullPath, q) });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -852,7 +929,7 @@ app.get("/api/fs/symbols", (req: Request, res: Response) => {
     }
     res.json({ symbols: extractWorkspaceSymbols(fullPath, fullPath) });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -869,7 +946,7 @@ app.get("/api/fs/file", (req: Request, res: Response) => {
     const content = fs.readFileSync(targetFile, "utf-8");
     res.json({ path: fileParam, content });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -883,7 +960,7 @@ app.post("/api/fs/file", (req: Request, res: Response) => {
     sessionStore.invalidateReport(resolved.key);
     res.json({ ok: true, path: body.path });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -895,7 +972,7 @@ app.post("/api/fs/folder", (req: Request, res: Response) => {
     fs.mkdirSync(targetDir, { recursive: true });
     res.json({ ok: true, path: body.path });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -914,7 +991,7 @@ app.post("/api/fs/rename", (req: Request, res: Response) => {
     sessionStore.invalidateReport(resolved.key);
     res.json({ ok: true, oldPath: body.oldPath, newPath: body.newPath });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -931,7 +1008,7 @@ app.delete("/api/fs/entry", (req: Request, res: Response) => {
     sessionStore.invalidateReport(resolved.key);
     res.json({ ok: true, path: body.path });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -972,7 +1049,7 @@ app.post("/api/models", (req: Request, res: Response) => {
     });
     res.json({ model: created, models: modelRegistry.list(), envStatus: modelRegistry.getEnvStatus() });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -994,7 +1071,7 @@ app.patch("/api/models/:id", (req: Request, res: Response) => {
     }
     res.json({ model: updated, models: modelRegistry.list(), envStatus: modelRegistry.getEnvStatus() });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -1731,7 +1808,7 @@ app.post("/api/extensions", (req: Request, res: Response) => {
     });
     res.json({ extension: created, extensions: extensionRegistry.list() });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -1750,18 +1827,28 @@ app.get("/api/report", async (_req: Request, res: Response) => {
     const report = await getOrStartInitialReport();
     res.json(report);
   } catch (err) {
-    res.status(500).json({ error: String(err) });
+    res.status(500).json({ error: getErrorMessage(err) });
   }
 });
 
-app.get("/api/report.md", async (_req: Request, res: Response) => {
+app.get("/api/report.md", async (req: Request, res: Response) => {
   try {
-    const report = await getOrStartInitialReport();
+    const rootParam = typeof req.query.root === "string" ? req.query.root.trim() : "";
+    let report: ReviewReport | null = null;
+    if (rootParam) {
+      const resolved = resolveWorkspaceFolder(rootParam);
+      report =
+        sessionStore.getReport(resolved.key) ||
+        (latestReport && latestReport.repo_path === resolved.fullPath ? latestReport : null);
+    }
+    if (!report) {
+      report = latestReport || (await getOrStartInitialReport());
+    }
     const markdown = MarkdownReporter.render(report);
     res.setHeader("Content-Type", "text/markdown; charset=utf-8");
     res.send(markdown);
   } catch (err) {
-    res.status(500).json({ error: String(err) });
+    res.status(500).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -1802,7 +1889,7 @@ app.post("/api/review", async (req: Request, res: Response) => {
     }
     res.json(report);
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -1863,7 +1950,7 @@ app.post("/api/review/file", async (req: Request, res: Response) => {
       generated_by: report.generated_by,
     });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 
@@ -2091,7 +2178,7 @@ app.post("/api/project/description", async (req: Request, res: Response) => {
 
     res.json({ path: outName, markdown, report });
   } catch (err) {
-    res.status(400).json({ error: String(err) });
+    res.status(400).json({ error: getErrorMessage(err) });
   }
 });
 

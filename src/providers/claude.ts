@@ -62,7 +62,9 @@ export class ClaudeProvider extends ModelProvider {
             backoffMs *= 2;
             continue;
           }
-          throw new Error(`Claude API error (HTTP ${resp.status}): ${errorBody}`);
+          const nonRetryable = new Error(`Claude API error (HTTP ${resp.status}): ${errorBody.slice(0, 220)}`);
+          (nonRetryable as Error & { nonRetryable?: boolean }).nonRetryable = true;
+          throw nonRetryable;
         }
 
         const resultJson = await ModelProvider.parseJsonResponse<{
@@ -75,6 +77,9 @@ export class ClaudeProvider extends ModelProvider {
           .join("");
         return ModelProvider.extractJsonFromText(rawText);
       } catch (err) {
+        if ((err as Error & { nonRetryable?: boolean })?.nonRetryable) {
+          throw err;
+        }
         if (attempt < maxRetries - 1) {
           await sleep(backoffMs);
           backoffMs *= 2;

@@ -979,10 +979,10 @@ export function renderHtmlDashboard(
 
       <!-- Open Existing Tab -->
       <div id="fmpane-open" class="p-4 space-y-4 text-xs max-h-[75vh] overflow-y-auto">
-        <!-- Direct Disk Browser (Zero Upload) -->
+        <!-- Direct Disk Browser (Direct File Access — Zero Upload) -->
         <div class="space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <span class="font-medium text-main">Browse Folder on Computer (Direct Disk Access — No Upload)</span>
+            <span class="font-medium text-main">Browse Folder or File on Disk (Direct Access — No Upload)</span>
             <div class="flex items-center gap-1.5">
               <button onclick="browseDiskUp()" id="browse-up-btn" class="btn-secondary px-2 py-0.5 text-[11px] rounded">Up</button>
               <button onclick="browseDiskQuick('home')" class="btn-secondary px-2 py-0.5 text-[11px] rounded">Home (~)</button>
@@ -990,11 +990,11 @@ export function renderHtmlDashboard(
             </div>
           </div>
           <div class="flex items-center gap-2">
-            <input id="disk-path-input" type="text" placeholder="/Users/you/project or ~/my-app" class="input-field flex-1 px-2.5 py-1.5 font-mono rounded" />
+            <input id="disk-path-input" type="text" placeholder="/path/to/project or /path/to/file.py" class="input-field flex-1 px-2.5 py-1.5 font-mono rounded" />
             <button onclick="browseEnteredPath()" class="btn-secondary px-3 py-1.5 font-medium rounded whitespace-nowrap">Go</button>
-            <button onclick="openEnteredDiskPath()" class="btn-primary px-3 py-1.5 font-medium rounded whitespace-nowrap">Open Folder</button>
+            <button onclick="openEnteredDiskPath()" class="btn-primary px-3 py-1.5 font-medium rounded whitespace-nowrap">Open</button>
           </div>
-          <div id="disk-folders-list" class="divide-y border-hairline border rounded bg-canvas max-h-44 overflow-y-auto"></div>
+          <div id="disk-folders-list" class="divide-y border-hairline border rounded bg-canvas max-h-48 overflow-y-auto"></div>
         </div>
 
         <!-- Workspace & Recent Projects -->
@@ -1013,11 +1013,10 @@ export function renderHtmlDashboard(
 
         <div id="folder-open-error" class="hidden text-[11px] text-error"></div>
 
-        <div class="pt-2 border-t border-hairline flex items-center justify-between gap-3 text-[11px]">
-          <span class="text-muted-ink">Using a remote hosted browser without local disk access?</span>
-          <button onclick="openLocalComputerFolder()" class="text-sub hover:text-main underline whitespace-nowrap shrink-0">Use Browser Picker</button>
+        <div id="local-picker-row" class="pt-2 border-t border-hairline flex items-center justify-between gap-3 text-[11px]">
+          <span class="text-muted-ink">All edits save directly to files on disk.</span>
+          <button onclick="openLocalComputerFolder()" id="native-dir-btn" class="text-sub hover:text-main underline whitespace-nowrap shrink-0">Direct OS Folder Handle</button>
         </div>
-        <input id="local-folder-fallback" type="file" webkitdirectory directory multiple class="hidden" />
       </div>
 
       <!-- Scaffold New Project Tab (C++ CMake, Python, Web React) -->
@@ -1114,6 +1113,9 @@ export function renderHtmlDashboard(
       </div>
     </div>
   </div>
+
+  <!-- Non-blocking Toast Container -->
+  <div id="toast-container" class="fixed bottom-10 right-4 z-50 flex flex-col gap-2 max-w-md pointer-events-none"></div>
 
   <script src="/monaco/vs/loader.js"></script>
   <script>
@@ -1269,6 +1271,27 @@ export function renderHtmlDashboard(
         .replace(/"/g, '&quot;');
     }
 
+    let activeReviewAbortController = null;
+
+    function showToast(message, type = 'info', durationMs = 4500) {
+      const box = document.getElementById('toast-container');
+      if (!box || !message) return;
+      const el = document.createElement('div');
+      const borderColor = type === 'error' ? 'var(--sev-critical)' : type === 'success' ? 'var(--sev-ok)' : 'var(--border-hairline)';
+      const titleColor = type === 'error' ? 'var(--sev-critical)' : type === 'success' ? 'var(--sev-ok)' : 'var(--text-primary)';
+      el.className = 'pointer-events-auto bg-elevated border rounded px-3 py-2 shadow-lg text-xs flex items-start justify-between gap-3';
+      el.style.borderColor = borderColor;
+      el.innerHTML = '<div class="leading-snug break-words" style="color:' + titleColor + '">' + escapeHtml(message) + '</div>' +
+        '<button type="button" class="text-sub hover:text-main shrink-0 leading-none">×</button>';
+      const closeBtn = el.querySelector('button');
+      if (closeBtn) closeBtn.onclick = () => el.remove();
+      box.appendChild(el);
+      while (box.children.length > 4) box.firstElementChild.remove();
+      if (durationMs > 0) {
+        setTimeout(() => { if (el.parentNode) el.remove(); }, durationMs);
+      }
+    }
+
     async function readJsonSafe(res) {
       const text = await res.text();
       if (!text) return {};
@@ -1276,11 +1299,14 @@ export function renderHtmlDashboard(
       if (trimmed.startsWith('<')) {
         const titleMatch = text.match(/<title[^>]*>([^<]+)<\\/title>/i);
         const titleHint = titleMatch ? (' [' + titleMatch[1].trim() + ']') : '';
-        throw new Error('Server returned HTML' + titleHint + ' instead of JSON (HTTP ' + res.status + '). Hard-reload the page (Ctrl+Shift+R) or re-open the preview tab.');
+        throw new Error('Server returned HTML' + titleHint + ' instead of JSON (HTTP ' + res.status + ').');
       }
       try {
         return JSON.parse(text);
       } catch {
+        if (!res.ok) {
+          return { error: trimmed.slice(0, 220) || ('HTTP ' + res.status) };
+        }
         throw new Error('Invalid JSON response (HTTP ' + res.status + '): ' + trimmed.slice(0, 120));
       }
     }
@@ -1449,11 +1475,17 @@ export function renderHtmlDashboard(
           if (lbl) lbl.textContent = 'Last checked ' + tab.path + ' via ' + genBy + ' at ' + ts;
           if (!silent) logOutput('Live Review (' + genBy + ') evaluated ' + tab.path + ': ' + (data.findings || []).length + ' findings');
         } else {
-          if (lbl) lbl.textContent = 'Live Review error: ' + (data.error || 'HTTP ' + res.status);
-          if (!silent) logOutput('Live Review error: ' + (data.error || 'HTTP ' + res.status));
+          const msg = data.error || ('HTTP ' + res.status);
+          if (lbl) lbl.textContent = 'Live Review error: ' + msg;
+          if (!silent) {
+            logOutput('Live Review error: ' + msg);
+            showToast('Live Review: ' + msg, 'error');
+          }
         }
       } catch (err) {
-        if (lbl) lbl.textContent = 'Live Review error: ' + String(err);
+        const msg = err instanceof Error ? err.message : String(err);
+        if (lbl) lbl.textContent = 'Live Review error: ' + msg;
+        if (!silent) showToast('Live Review: ' + msg, 'error');
       } finally {
         state.liveReviewBusy = false;
       }
@@ -1749,13 +1781,19 @@ export function renderHtmlDashboard(
           body: JSON.stringify({ root: state.rootName, targets: next })
         });
         const data = await readJsonSafe(res);
-        if (res.ok) {
-          state.targets = data.targets;
-          if (state.selectedTargetId === id) state.selectedTargetId = state.targets[0]?.id || '';
-          renderBuildTargets();
+        if (!res.ok) {
+          const msg = data.error || ('Failed to remove target (HTTP ' + res.status + ')');
+          logOutput(msg);
+          showToast(msg, 'error');
+          return;
         }
+        state.targets = data.targets;
+        if (state.selectedTargetId === id) state.selectedTargetId = state.targets[0]?.id || '';
+        renderBuildTargets();
       } catch (err) {
-        logOutput('Failed to remove target: ' + String(err));
+        const msg = 'Failed to remove target: ' + (err instanceof Error ? err.message : String(err));
+        logOutput(msg);
+        showToast(msg, 'error');
       }
     }
 
@@ -2310,31 +2348,44 @@ export function renderHtmlDashboard(
 
     async function confirmAndActivateModel(id) {
       const m = state.models.find(x => x.id === id);
+      const sel = document.getElementById('model-select');
+      if (sel) sel.disabled = true;
       state.modelTestStatus.set(id, { ok: true, pending: true, message: 'Waiting for AI reply to confirm...' });
       renderModelsList();
       renderSettingsAgents();
       try {
         const res = await fetch('/api/models/' + encodeURIComponent(id) + '/test', { method: 'POST' });
         const data = await readJsonSafe(res);
+        if (!res.ok && !data.message) {
+          data.ok = false;
+          data.message = data.error || ('HTTP ' + res.status);
+        }
         state.modelTestStatus.set(id, data);
         if (data.ok) {
           setActiveModel(id);
-          logOutput('AI reply confirmed [' + (m ? m.name : id) + ']: ' + data.message);
+          const msg = 'AI active: ' + (m ? m.name : id);
+          logOutput('AI reply confirmed [' + (m ? m.name : id) + ']: ' + (data.message || 'OK'));
+          showToast(msg, 'success', 2600);
           return true;
         }
+        const failMsg = data.message || data.error || 'Model confirmation failed';
         renderModelSelect();
         renderModelsList();
         renderSettingsAgents();
-        logOutput('AI confirmation failed [' + (m ? m.name : id) + ']: ' + (data.message || 'No reply'));
+        logOutput('AI confirmation failed [' + (m ? m.name : id) + ']: ' + failMsg);
+        showToast((m ? m.name + ': ' : '') + failMsg, 'error', 5500);
         return false;
       } catch (err) {
-        const msg = String(err);
+        const msg = err instanceof Error ? err.message : String(err);
         state.modelTestStatus.set(id, { ok: false, message: msg });
         renderModelSelect();
         renderModelsList();
         renderSettingsAgents();
         logOutput('AI confirmation error [' + (m ? m.name : id) + ']: ' + msg);
+        showToast((m ? m.name + ': ' : '') + msg, 'error', 5500);
         return false;
+      } finally {
+        if (sel) sel.disabled = false;
       }
     }
 
@@ -2793,12 +2844,26 @@ export function renderHtmlDashboard(
       if (!exists) {
         const template = '# Project Instructions\\n\\n- Document repository conventions and review criteria here.\\n- avoid: \`eval(\` -> \`JSON.parse(\` - Avoid dynamic code evaluation\\n';
         if (state.mode === 'workspace') {
-          await fetch('/api/fs/file', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ root: state.rootName, path: target, content: template })
-          });
-          await refreshTree();
+          try {
+            const res = await fetch('/api/fs/file', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ root: state.rootName, path: target, content: template })
+            });
+            const data = await readJsonSafe(res);
+            if (!res.ok) {
+              const msg = data.error || ('Failed to create instructions.md (HTTP ' + res.status + ')');
+              logOutput(msg);
+              showToast(msg, 'error');
+              return;
+            }
+            await refreshTree();
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            logOutput('Failed to create instructions.md: ' + msg);
+            showToast(msg, 'error');
+            return;
+          }
         } else {
           state.localFiles.set(target, template);
           rebuildLocalTree();
@@ -3510,10 +3575,17 @@ export function renderHtmlDashboard(
           try {
             const res = await fetch('/api/fs/file?root=' + encodeURIComponent(state.rootName) + '&path=' + encodeURIComponent(filePath));
             const data = await readJsonSafe(res);
-            if (!res.ok) { logOutput('Could not open ' + filePath + ': ' + (data.error || 'Not found')); return; }
+            if (!res.ok) {
+              const msg = 'Could not open ' + filePath + ': ' + (data.error || 'Not found');
+              logOutput(msg);
+              showToast(msg, 'error');
+              return;
+            }
             content = data.content ?? '';
           } catch (err) {
-            logOutput('Could not open ' + filePath + ': ' + String(err));
+            const msg = 'Could not open ' + filePath + ': ' + (err instanceof Error ? err.message : String(err));
+            logOutput(msg);
+            showToast(msg, 'error');
             return;
           }
         } else {
@@ -3599,38 +3671,20 @@ export function renderHtmlDashboard(
       }
     }
 
-    async function saveActiveFile() {
+    async function saveActiveFile(runReviewAfter = true) {
       const tab = getActiveTab();
-      if (!tab || state.savingInFlight) return;
+      if (!tab || state.savingInFlight) return false;
       state.savingInFlight = true;
 
       try {
-        if (state.mode === 'workspace') {
-          const res = await fetch('/api/fs/file', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ root: state.rootName, path: tab.path, content: tab.content })
-          });
-          if (!res.ok) {
-            const errData = await readJsonSafe(res).catch(() => ({}));
-            logOutput('Save failed: ' + (errData.error || 'HTTP ' + res.status));
-            return;
-          }
-        } else {
-          state.localFiles.set(tab.path, tab.content);
-          const handle = state.localHandles.get(tab.path);
-          if (handle && handle.createWritable) {
-            try {
-              const writable = await handle.createWritable();
-              await writable.write(tab.content);
-              await writable.close();
-            } catch {}
-          }
+        const saveRes = await persistTabToDisk(tab);
+        if (!saveRes.ok) {
+          const msg = 'Save failed: ' + (saveRes.error || 'Unknown error');
+          logOutput(msg);
+          showToast(msg, 'error');
+          return false;
         }
 
-        tab.savedContent = tab.content;
-        tab.dirty = false;
-        state.liveSuggestionsByFile.delete(tab.path);
         await refreshWorkspaceSymbols();
         if (tab.path === 'CMakeLists.txt' || tab.path === 'veriq.targets.json') {
           await refreshBuildTargets();
@@ -3640,15 +3694,52 @@ export function renderHtmlDashboard(
         updateStatusFooter();
         logOutput('Saved ' + tab.path);
         if (state.inspectorTab === 'preview') renderLivePreview();
-        await runWorkspaceReview();
       } catch (err) {
-        logOutput('Save failed: ' + String(err));
+        const msg = 'Save failed: ' + (err instanceof Error ? err.message : String(err));
+        logOutput(msg);
+        showToast(msg, 'error');
+        return false;
       } finally {
         state.savingInFlight = false;
       }
+
+      if (runReviewAfter) {
+        await runWorkspaceReview();
+      }
+      return true;
+    }
+
+    async function flushDirtyTabsToDisk() {
+      const dirtyTabs = state.openTabs.filter(t => t.dirty);
+      if (dirtyTabs.length === 0) return true;
+      for (const tab of dirtyTabs) {
+        try {
+          const res = await persistTabToDisk(tab);
+          if (!res.ok) {
+            showToast('Could not save ' + tab.path + ': ' + (res.error || 'Write failed'), 'error');
+            return false;
+          }
+        } catch (err) {
+          showToast('Could not save ' + tab.path + ': ' + (err instanceof Error ? err.message : String(err)), 'error');
+          return false;
+        }
+      }
+      renderTabs();
+      renderTree();
+      updateStatusFooter();
+      return true;
     }
 
     async function runWorkspaceReview() {
+      if (activeReviewAbortController) {
+        try { activeReviewAbortController.abort(); } catch {}
+      }
+      const controller = new AbortController();
+      activeReviewAbortController = controller;
+      const timeoutHandle = setTimeout(() => {
+        try { controller.abort('timeout'); } catch {}
+      }, 90000);
+
       state.reviewGeneration++;
       const myGen = state.reviewGeneration;
       state.reviewing = true;
@@ -3657,12 +3748,24 @@ export function renderHtmlDashboard(
       btn.textContent = 'Reviewing...';
       btn.disabled = true;
 
+      // Ensure inspector panel is visible and immediately reflects scanning state
+      const rightPanel = document.getElementById('right-panel');
+      if (rightPanel && rightPanel.classList.contains('hidden')) {
+        toggleProblemsPanel(true);
+      }
+      renderFindings();
+      renderSummary();
+
       const modelId = state.selectedModelId || undefined;
       const activeModel = state.models.find(m => m.id === modelId);
       const label = state.displayRootName || state.rootName;
       logOutput('Reviewing ' + label + ' with ' + (activeModel ? activeModel.name : 'default') + '...');
 
       try {
+        // Save any unsaved file edits directly to disk before reviewing so disk & editor match
+        await flushDirtyTabsToDisk();
+        if (myGen !== state.reviewGeneration) return;
+
         let payload;
         if (state.mode === 'workspace') {
           payload = { path: state.rootName, modelId, noCache: true };
@@ -3677,7 +3780,8 @@ export function renderHtmlDashboard(
           method: 'POST',
           cache: 'no-store',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
+          body: JSON.stringify(payload),
+          signal: controller.signal
         });
         const data = await readJsonSafe(res);
         if (myGen !== state.reviewGeneration) return;
@@ -3687,18 +3791,60 @@ export function renderHtmlDashboard(
           state.report = data;
           state.fixedFindings.clear();
           state.fixErrors.clear();
+          state.reviewing = false;
           renderTree();
           syncMonacoMarkers();
           renderFindings();
           renderSummary();
+          if (state.inspectorTab === 'preview') renderLivePreview();
           const genBy = data.generated_by
             ? (data.generated_by.agentName + ' · ' + data.generated_by.modelId)
             : getActiveModelLabel();
-          logOutput('Review finished [' + genBy + ']: ' + (data.findings || []).length + ' findings (' + (data.duration_seconds || 0) + 's)');
+          const count = (data.findings || []).length;
+          logOutput('Review finished [' + genBy + ']: ' + count + ' findings (' + (data.duration_seconds || 0) + 's)');
+          if (state.reviewError) {
+            showToast(state.reviewError, 'error', 5500);
+          } else {
+            showToast('Review complete: ' + count + ' finding' + (count === 1 ? '' : 's') + ' (' + (data.duration_seconds || 0) + 's)', 'success', 2600);
+          }
         } else {
           const errMsg = data.error || ('Review failed (HTTP ' + res.status + ')');
           state.reviewError = errMsg;
-          state.report = (data && data.report) ? data.report : {
+          state.reviewing = false;
+          if (data && data.report) {
+            state.report = data.report;
+          } else if (!state.report || state.report.repo_path !== label) {
+            state.report = {
+              repo_path: label,
+              scanned_files_count: collectAllWorkspaceFiles(state.tree).length,
+              total_estimated_tokens: 0,
+              duration_seconds: 0,
+              triage: {
+                risk_level: 'high',
+                reason: errMsg,
+                plain_english_summary: 'Review failed: ' + errMsg,
+                cohorts: []
+              },
+              findings: (state.report && state.report.findings) || []
+            };
+          }
+          renderTree();
+          syncMonacoMarkers();
+          renderFindings();
+          renderSummary();
+          logOutput('Review error: ' + errMsg);
+          showToast(errMsg, 'error', 6000);
+        }
+      } catch (err) {
+        if (myGen !== state.reviewGeneration) return;
+        const isTimeout = err && (err.name === 'AbortError' || String(err).includes('timeout'));
+        const errMsg = isTimeout
+          ? 'Review request timed out or was cancelled. Try Offline Rule Evaluator or check your model endpoint.'
+          : (err instanceof Error ? err.message : String(err));
+        state.reviewError = errMsg;
+        state.reviewing = false;
+        if (!state.report) {
+          state.report = {
             repo_path: label,
             scanned_files_count: collectAllWorkspaceFiles(state.tree).length,
             total_estimated_tokens: 0,
@@ -3706,40 +3852,23 @@ export function renderHtmlDashboard(
             triage: {
               risk_level: 'high',
               reason: errMsg,
-              plain_english_summary: 'Review failed: ' + errMsg,
+              plain_english_summary: 'Review request failed: ' + errMsg,
               cohorts: []
             },
             findings: []
           };
-          renderTree();
-          syncMonacoMarkers();
-          renderFindings();
-          renderSummary();
-          logOutput('Review error: ' + errMsg);
         }
-      } catch (err) {
-        if (myGen !== state.reviewGeneration) return;
-        const errMsg = String(err);
-        state.reviewError = errMsg;
-        state.report = {
-          repo_path: label,
-          scanned_files_count: collectAllWorkspaceFiles(state.tree).length,
-          total_estimated_tokens: 0,
-          duration_seconds: 0,
-          triage: {
-            risk_level: 'high',
-            reason: errMsg,
-            plain_english_summary: 'Review request failed: ' + errMsg,
-            cohorts: []
-          },
-          findings: []
-        };
         renderTree();
         syncMonacoMarkers();
         renderFindings();
         renderSummary();
         logOutput('Review request failed: ' + errMsg);
+        showToast(errMsg, 'error', 6000);
       } finally {
+        clearTimeout(timeoutHandle);
+        if (activeReviewAbortController === controller) {
+          activeReviewAbortController = null;
+        }
         if (myGen === state.reviewGeneration) {
           state.reviewing = false;
           btn.textContent = 'Review';
@@ -4036,16 +4165,22 @@ export function renderHtmlDashboard(
       try {
         const res = await fetch('/api/models/' + encodeURIComponent(id), { method: 'DELETE' });
         const data = await readJsonSafe(res);
-        if (res.ok) {
-          state.models = data.models;
-          state.envStatus = data.envStatus;
-          if (state.selectedModelId === id) state.selectedModelId = 'mock-default';
-          renderModelSelect();
-          renderModelsList();
-          renderSettingsAgents();
+        if (!res.ok) {
+          const msg = data.error || ('Delete model failed (HTTP ' + res.status + ')');
+          logOutput(msg);
+          showToast(msg, 'error');
+          return;
         }
+        state.models = data.models;
+        state.envStatus = data.envStatus;
+        if (state.selectedModelId === id) setActiveModel('mock-default');
+        renderModelSelect();
+        renderModelsList();
+        renderSettingsAgents();
       } catch (err) {
-        logOutput('Delete model failed: ' + String(err));
+        const msg = 'Delete model failed: ' + (err instanceof Error ? err.message : String(err));
+        logOutput(msg);
+        showToast(msg, 'error');
       }
     }
 
@@ -4135,7 +4270,9 @@ export function renderHtmlDashboard(
         const data = await readJsonSafe(res);
         if (!res.ok) {
           if (btnEl) { btnEl.textContent = 'Retry'; btnEl.disabled = false; }
-          logOutput('Failed to install ' + namespace + '.' + name + ': ' + (data.error || 'Error'));
+          const msg = 'Failed to install ' + namespace + '.' + name + ': ' + (data.error || 'Error');
+          logOutput(msg);
+          showToast(msg, 'error');
           return;
         }
         state.extensions = data.extensions;
@@ -4149,9 +4286,12 @@ export function renderHtmlDashboard(
         renderExtensionsList();
         renderMarketplaceResults();
         logOutput('Installed Open VSX extension: ' + data.extension.name);
+        showToast('Installed ' + data.extension.name, 'success');
       } catch (err) {
         if (btnEl) { btnEl.textContent = 'Retry'; btnEl.disabled = false; }
-        logOutput('Failed to install ' + namespace + '.' + name + ': ' + String(err));
+        const msg = 'Failed to install ' + namespace + '.' + name + ': ' + (err instanceof Error ? err.message : String(err));
+        logOutput(msg);
+        showToast(msg, 'error');
       }
     }
 
@@ -4178,14 +4318,20 @@ export function renderHtmlDashboard(
           body: JSON.stringify({ instructionsMd: md })
         });
         const data = await readJsonSafe(res);
-        if (res.ok) {
-          state.extensions = data.extensions;
-          closeExtMdModal();
-          renderExtensionsList();
-          await runWorkspaceReview();
+        if (!res.ok) {
+          const msg = data.error || ('Failed to save instructions.md (HTTP ' + res.status + ')');
+          logOutput(msg);
+          showToast(msg, 'error');
+          return;
         }
+        state.extensions = data.extensions;
+        closeExtMdModal();
+        renderExtensionsList();
+        await runWorkspaceReview();
       } catch (err) {
-        logOutput('Failed to save extension instructions.md: ' + String(err));
+        const msg = 'Failed to save extension instructions.md: ' + (err instanceof Error ? err.message : String(err));
+        logOutput(msg);
+        showToast(msg, 'error');
       }
     }
 
@@ -4247,7 +4393,12 @@ export function renderHtmlDashboard(
           body: JSON.stringify({ enabled })
         });
         const data = await readJsonSafe(res);
-        if (!res.ok) return;
+        if (!res.ok) {
+          const msg = data.error || ('Toggle extension failed (HTTP ' + res.status + ')');
+          logOutput(msg);
+          showToast(msg, 'error');
+          return;
+        }
         state.extensions = data.extensions;
         renderExtensionsList();
         renderTabs();
@@ -4257,7 +4408,9 @@ export function renderHtmlDashboard(
         for (const tab of state.openTabs) state.liveSuggestionsByFile.set(tab.path, computeLiveSuggestions(tab.path, tab.content));
         await runWorkspaceReview();
       } catch (err) {
-        logOutput('Toggle extension failed: ' + String(err));
+        const msg = 'Toggle extension failed: ' + (err instanceof Error ? err.message : String(err));
+        logOutput(msg);
+        showToast(msg, 'error');
       }
     }
 
@@ -4313,14 +4466,20 @@ export function renderHtmlDashboard(
       try {
         const res = await fetch('/api/extensions/' + encodeURIComponent(id), { method: 'DELETE' });
         const data = await readJsonSafe(res);
-        if (res.ok) {
-          state.extensions = data.extensions;
-          renderExtensionsList();
-          renderMarketplaceResults();
-          await runWorkspaceReview();
+        if (!res.ok) {
+          const msg = data.error || ('Remove extension failed (HTTP ' + res.status + ')');
+          logOutput(msg);
+          showToast(msg, 'error');
+          return;
         }
+        state.extensions = data.extensions;
+        renderExtensionsList();
+        renderMarketplaceResults();
+        await runWorkspaceReview();
       } catch (err) {
-        logOutput('Remove extension failed: ' + String(err));
+        const msg = 'Remove extension failed: ' + (err instanceof Error ? err.message : String(err));
+        logOutput(msg);
+        showToast(msg, 'error');
       }
     }
 
@@ -4387,23 +4546,41 @@ export function renderHtmlDashboard(
       document.getElementById('filtered-label').textContent = list.length + ' shown';
       container.innerHTML = '';
 
+      if (state.reviewing) {
+        const progBanner = document.createElement('div');
+        progBanner.className = 'p-3 border-b border-hairline bg-canvas space-y-1 text-xs';
+        progBanner.innerHTML = \`
+          <div class="font-medium text-main">Reviewing \${escapeHtml(state.displayRootName || state.rootName)}...</div>
+          <div class="text-[11px] text-sub">Running static &amp; AI checks via \${escapeHtml(getActiveModelLabel())}.</div>
+        \`;
+        container.appendChild(progBanner);
+      }
+
       if (state.reviewError) {
         const errBanner = document.createElement('div');
-        errBanner.className = 'p-3 border-b border-hairline bg-canvas space-y-1.5 text-xs';
+        errBanner.className = 'p-3 border-b border-hairline bg-canvas space-y-2 text-xs';
         errBanner.innerHTML = \`
           <div class="font-medium" style="color: var(--sev-critical)">AI Review Error</div>
           <div class="text-sub leading-relaxed">\${escapeHtml(state.reviewError)}</div>
+          <div class="flex flex-wrap items-center gap-2 pt-0.5">
+            <button type="button" class="err-offline-btn btn-secondary px-2 py-1 text-[11px] rounded">Use Offline Evaluator</button>
+            <button type="button" class="err-settings-btn btn-secondary px-2 py-1 text-[11px] rounded">AI Settings</button>
+          </div>
         \`;
+        const offBtn = errBanner.querySelector('.err-offline-btn');
+        if (offBtn) offBtn.onclick = async () => { setActiveModel('mock-default'); await runWorkspaceReview(); };
+        const cfgBtn = errBanner.querySelector('.err-settings-btn');
+        if (cfgBtn) cfgBtn.onclick = () => openSettingsModal('agents');
         container.appendChild(errBanner);
       }
 
       if (list.length === 0) {
-        const emptyMsg = document.createElement('div');
-        emptyMsg.className = 'p-6 text-xs text-sub';
-        emptyMsg.textContent = state.reviewing
-          ? ('Reviewing ' + (state.displayRootName || state.rootName) + '...')
-          : 'No issues or suggestions match this filter.';
-        container.appendChild(emptyMsg);
+        if (!state.reviewing) {
+          const emptyMsg = document.createElement('div');
+          emptyMsg.className = 'p-6 text-xs text-sub';
+          emptyMsg.textContent = 'No issues or suggestions match this filter.';
+          container.appendChild(emptyMsg);
+        }
         return;
       }
 
@@ -4746,9 +4923,12 @@ export function renderHtmlDashboard(
           : getActiveModelLabel();
         if (statusEl) statusEl.textContent = 'Saved ' + relPath + ' (generated by ' + genBy + ').';
         logOutput('Generated project description (' + genBy + '): ' + relPath);
+        showToast('Saved ' + relPath, 'success');
       } catch (err) {
-        if (statusEl) statusEl.textContent = 'Error: ' + String(err);
-        logOutput('Make description failed: ' + String(err));
+        const msg = err instanceof Error ? err.message : String(err);
+        if (statusEl) statusEl.textContent = 'Error: ' + msg;
+        logOutput('Make description failed: ' + msg);
+        showToast('Description failed: ' + msg, 'error');
       } finally {
         if (topBtn) { topBtn.disabled = false; topBtn.textContent = 'Make a Description'; }
       }
@@ -4890,6 +5070,7 @@ export function renderHtmlDashboard(
           const errMsg = data.error || ('HTTP ' + res.status);
           state.fixErrors.set(fKey, errMsg);
           logOutput('Ask AI to Fix failed [' + activeLabel + ']: ' + errMsg);
+          showToast('Fix failed: ' + errMsg, 'error');
           renderFindings();
           return;
         }
@@ -4937,8 +5118,10 @@ export function renderHtmlDashboard(
           tab.dirty = tab.content !== tab.savedContent;
           state.fixErrors.set(fKey, 'Edited in editor, but saving file failed: ' + saveResult.error);
           logOutput('Fixed in editor, save failed [' + finding.file + ']: ' + saveResult.error);
+          showToast('Fixed in editor, save failed: ' + saveResult.error, 'error');
         } else {
           logOutput('Fixed & saved ' + finding.file + ' (Ln ' + lineSpan + ') [' + genBy + '] — ' + (data.explanation || 'Updated.'));
+          showToast('Fixed & saved ' + finding.file, 'success');
         }
 
         renderTabs();
@@ -4948,9 +5131,10 @@ export function renderHtmlDashboard(
         updateStatusFooter();
         if (state.inspectorTab === 'preview') renderLivePreview();
       } catch (err) {
-        const msg = String(err);
+        const msg = err instanceof Error ? err.message : String(err);
         state.fixErrors.set(fKey, msg);
         logOutput('Ask AI to Fix error: ' + msg);
+        showToast('Fix failed: ' + msg, 'error');
         renderFindings();
       }
     }
@@ -5034,10 +5218,22 @@ export function renderHtmlDashboard(
       if (state.mode === 'workspace') {
         const endpoint = mode === 'folder' ? '/api/fs/folder' : '/api/fs/file';
         const body = mode === 'folder' ? { root: state.rootName, path: relPath } : { root: state.rootName, path: relPath, content: '' };
-        const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-        if (!res.ok) return;
-        await refreshTree();
-        if (mode === 'file') await openFile(relPath);
+        try {
+          const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          const data = await readJsonSafe(res);
+          if (!res.ok) {
+            const msg = data.error || ('Failed to create ' + mode + ' (HTTP ' + res.status + ')');
+            logOutput(msg);
+            showToast(msg, 'error');
+            return;
+          }
+          await refreshTree();
+          if (mode === 'file') await openFile(relPath);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          logOutput('Create failed: ' + msg);
+          showToast(msg, 'error');
+        }
       } else if (mode === 'file') {
         state.localFiles.set(relPath, '');
         if (state.localRootHandle) {
@@ -5062,6 +5258,7 @@ export function renderHtmlDashboard(
       if (state.mode === 'workspace') {
         try {
           const res = await fetch('/api/fs/rename', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ root: state.rootName, oldPath, newPath }) });
+          const data = await readJsonSafe(res);
           if (res.ok) {
             const tab = state.openTabs.find(t => t.path === oldPath);
             if (tab) tab.path = newPath;
@@ -5069,10 +5266,15 @@ export function renderHtmlDashboard(
             await refreshTree();
             renderTabs();
           } else {
+            const msg = data.error || ('Rename failed (HTTP ' + res.status + ')');
+            logOutput(msg);
+            showToast(msg, 'error');
             renderTree();
           }
         } catch (err) {
-          logOutput('Rename failed: ' + String(err));
+          const msg = 'Rename failed: ' + (err instanceof Error ? err.message : String(err));
+          logOutput(msg);
+          showToast(msg, 'error');
           renderTree();
         }
       } else if (state.localFiles.has(oldPath)) {
@@ -5105,11 +5307,20 @@ export function renderHtmlDashboard(
       if (!target) return;
       if (state.mode === 'workspace') {
         try {
-          await fetch('/api/fs/entry', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ root: state.rootName, path: target }) });
+          const res = await fetch('/api/fs/entry', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ root: state.rootName, path: target }) });
+          const data = await readJsonSafe(res);
+          if (!res.ok) {
+            const msg = data.error || ('Delete failed (HTTP ' + res.status + ')');
+            logOutput(msg);
+            showToast(msg, 'error');
+            return;
+          }
           closeTab(target);
           await refreshTree();
         } catch (err) {
-          logOutput('Delete failed: ' + String(err));
+          const msg = 'Delete failed: ' + (err instanceof Error ? err.message : String(err));
+          logOutput(msg);
+          showToast(msg, 'error');
         }
       } else {
         for (const k of Array.from(state.localFiles.keys())) {
@@ -5137,6 +5348,60 @@ export function renderHtmlDashboard(
       });
     }
 
+    function renderDiskEntriesIntoList(listEl, browseData) {
+      listEl.innerHTML = '';
+      const folders = browseData.folders || [];
+      const files = browseData.files || [];
+      if (folders.length === 0 && files.length === 0) {
+        listEl.innerHTML = '<div class="px-3 py-2 text-xs text-muted-ink">No subdirectories or files here. Click Open above to open this directory.</div>';
+        return;
+      }
+      for (const item of folders) {
+        const row = document.createElement('div');
+        row.className = 'px-3 py-1.5 flex items-center justify-between gap-2 hover-item transition-colors';
+        const enterBtn = document.createElement('button');
+        enterBtn.className = 'flex items-center gap-2 text-left font-mono text-xs text-main truncate flex-1 min-w-0';
+        enterBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" class="shrink-0 text-sub"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span class="truncate">' + escapeHtml(item.name) + '</span>';
+        enterBtn.onclick = () => browseDiskDirectory(item.path);
+
+        const openBtn = document.createElement('button');
+        openBtn.className = 'btn-secondary px-2 py-0.5 text-[11px] rounded shrink-0';
+        openBtn.textContent = 'Open';
+        openBtn.onclick = async () => {
+          closeFolderModal();
+          await loadWorkspaceTree(item.key);
+          await runWorkspaceReview();
+        };
+
+        row.appendChild(enterBtn);
+        row.appendChild(openBtn);
+        listEl.appendChild(row);
+      }
+      for (const f of files) {
+        const row = document.createElement('div');
+        row.className = 'px-3 py-1.5 flex items-center justify-between gap-2 hover-item transition-colors';
+        const fileBtn = document.createElement('button');
+        fileBtn.className = 'flex items-center gap-2 text-left font-mono text-xs text-sub hover:text-main truncate flex-1 min-w-0';
+        fileBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" class="shrink-0 text-muted-ink"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><span class="truncate">' + escapeHtml(f.name) + '</span>';
+        const openSingleFile = async () => {
+          closeFolderModal();
+          await loadWorkspaceTree(f.rootKey, false);
+          await openFile(f.filePath);
+          await runWorkspaceReview();
+        };
+        fileBtn.onclick = openSingleFile;
+
+        const openBtn = document.createElement('button');
+        openBtn.className = 'btn-secondary px-2 py-0.5 text-[11px] rounded shrink-0';
+        openBtn.textContent = 'Edit File';
+        openBtn.onclick = openSingleFile;
+
+        row.appendChild(fileBtn);
+        row.appendChild(openBtn);
+        listEl.appendChild(row);
+      }
+    }
+
     async function browseDiskDirectory(dirPath = '') {
       const listEl = document.getElementById('disk-folders-list');
       const errEl = document.getElementById('folder-open-error');
@@ -5156,37 +5421,10 @@ export function renderHtmlDashboard(
         if (pathInput && data.currentDir) pathInput.value = data.currentDir;
         const upBtn = document.getElementById('browse-up-btn');
         if (upBtn) upBtn.disabled = !data.parentDir;
-
-        listEl.innerHTML = '';
-        const folders = data.folders || [];
-        if (folders.length === 0) {
-          listEl.innerHTML = '<div class="px-3 py-2 text-xs text-muted-ink">No subdirectories here. Click Open Folder above to open this directory.</div>';
-        } else {
-          for (const item of folders) {
-            const row = document.createElement('div');
-            row.className = 'px-3 py-1.5 flex items-center justify-between gap-2 hover-item transition-colors';
-            const enterBtn = document.createElement('button');
-            enterBtn.className = 'flex items-center gap-2 text-left font-mono text-xs text-main truncate flex-1 min-w-0';
-            enterBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" class="shrink-0 text-sub"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span class="truncate">' + escapeHtml(item.name) + '</span>';
-            enterBtn.onclick = () => browseDiskDirectory(item.path);
-
-            const openBtn = document.createElement('button');
-            openBtn.className = 'btn-secondary px-2 py-0.5 text-[11px] rounded shrink-0';
-            openBtn.textContent = 'Open';
-            openBtn.onclick = async () => {
-              closeFolderModal();
-              await loadWorkspaceTree(item.key);
-              await runWorkspaceReview();
-            };
-
-            row.appendChild(enterBtn);
-            row.appendChild(openBtn);
-            listEl.appendChild(row);
-          }
-        }
+        renderDiskEntriesIntoList(listEl, data);
       } catch (err) {
         if (listEl) listEl.innerHTML = '';
-        if (errEl) { errEl.textContent = String(err); errEl.classList.remove('hidden'); }
+        if (errEl) { errEl.textContent = err instanceof Error ? err.message : String(err); errEl.classList.remove('hidden'); }
       }
     }
 
@@ -5212,17 +5450,29 @@ export function renderHtmlDashboard(
       errEl.classList.add('hidden');
       const target = document.getElementById('disk-path-input').value.trim();
       if (!target) {
-        errEl.textContent = 'Enter a folder path on disk.';
+        errEl.textContent = 'Enter a folder or file path on disk.';
         errEl.classList.remove('hidden');
         return;
       }
       try {
+        const res = await fetch('/api/fs/open-path', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: target })
+        });
+        const data = await readJsonSafe(res);
+        if (!res.ok) {
+          errEl.textContent = data.error || ('Could not open path (HTTP ' + res.status + ')');
+          errEl.classList.remove('hidden');
+          return;
+        }
         closeFolderModal();
-        await loadWorkspaceTree(target);
+        await loadWorkspaceTree(data.root, !data.file);
+        if (data.file) await openFile(data.file);
         await runWorkspaceReview();
       } catch (err) {
         document.getElementById('folder-modal').classList.remove('hidden');
-        errEl.textContent = String(err);
+        errEl.textContent = err instanceof Error ? err.message : String(err);
         errEl.classList.remove('hidden');
       }
     }
@@ -5244,9 +5494,10 @@ export function renderHtmlDashboard(
       const listEl = document.getElementById('workspace-folders-list');
       listEl.innerHTML = '<div class="px-3 py-2 text-xs text-sub">Loading folders...</div>';
       try {
+        const isAbsRoot = state.rootName && (state.rootName.startsWith('/') || /^[A-Za-z]:[\\\\/]/.test(state.rootName));
         const [wsRes, browseRes] = await Promise.all([
           fetch('/api/workspace/folders'),
-          fetch('/api/fs/browse' + (state.rootName && state.rootName.includes('/') ? ('?dir=' + encodeURIComponent(state.rootName)) : ''))
+          fetch('/api/fs/browse' + (isAbsRoot ? ('?dir=' + encodeURIComponent(state.rootName)) : ''))
         ]);
         const wsData = await readJsonSafe(wsRes);
         const browseData = await readJsonSafe(browseRes);
@@ -5293,36 +5544,12 @@ export function renderHtmlDashboard(
           const upBtn = document.getElementById('browse-up-btn');
           if (upBtn) upBtn.disabled = !browseData.parentDir;
           const diskEl = document.getElementById('disk-folders-list');
-          diskEl.innerHTML = '';
-          const folders = browseData.folders || [];
-          if (folders.length === 0) {
-            diskEl.innerHTML = '<div class="px-3 py-2 text-xs text-muted-ink">No subdirectories here. Click Open Folder above to open this directory.</div>';
-          } else {
-            for (const item of folders) {
-              const row = document.createElement('div');
-              row.className = 'px-3 py-1.5 flex items-center justify-between gap-2 hover-item transition-colors';
-              const enterBtn = document.createElement('button');
-              enterBtn.className = 'flex items-center gap-2 text-left font-mono text-xs text-main truncate flex-1 min-w-0';
-              enterBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" class="shrink-0 text-sub"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span class="truncate">' + escapeHtml(item.name) + '</span>';
-              enterBtn.onclick = () => browseDiskDirectory(item.path);
-              const openBtn = document.createElement('button');
-              openBtn.className = 'btn-secondary px-2 py-0.5 text-[11px] rounded shrink-0';
-              openBtn.textContent = 'Open';
-              openBtn.onclick = async () => {
-                closeFolderModal();
-                await loadWorkspaceTree(item.key);
-                await runWorkspaceReview();
-              };
-              row.appendChild(enterBtn);
-              row.appendChild(openBtn);
-              diskEl.appendChild(row);
-            }
-          }
+          renderDiskEntriesIntoList(diskEl, browseData);
         }
       } catch (err) {
         listEl.innerHTML = '';
         if (openErrEl) {
-          openErrEl.textContent = String(err);
+          openErrEl.textContent = err instanceof Error ? err.message : String(err);
           openErrEl.classList.remove('hidden');
         }
       }
@@ -5398,61 +5625,48 @@ export function renderHtmlDashboard(
     }
 
     async function openLocalComputerFolder() {
-      if (typeof window.showDirectoryPicker === 'function') {
-        try {
-          const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
-          state.mode = 'local';
-          state.rootName = dirHandle.name || 'local-folder';
-          state.displayRootName = state.rootName;
-          state.localRootHandle = dirHandle;
-          state.localHandles.clear();
-          state.localFiles.clear();
+      const errEl = document.getElementById('folder-open-error');
+      if (errEl) errEl.classList.add('hidden');
+      if (typeof window.showDirectoryPicker !== 'function') {
+        if (errEl) {
+          errEl.textContent = 'Direct browser folder handle API is unavailable in this browser. Enter or browse your folder path above to edit files directly on disk.';
+          errEl.classList.remove('hidden');
+        }
+        return;
+      }
+      try {
+        const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+        state.mode = 'local';
+        state.rootName = dirHandle.name || 'local-folder';
+        state.displayRootName = state.rootName;
+        state.localRootHandle = dirHandle;
+        state.localHandles.clear();
+        state.localFiles.clear();
 
-          const readDir = async (handle, prefix) => {
-            for await (const [name, entry] of handle.entries()) {
-              if (name.startsWith('.') || IGNORE_NAMES.has(name)) continue;
-              const rel = prefix ? prefix + '/' + name : name;
-              if (entry.kind === 'directory') await readDir(entry, rel);
-              else if (entry.kind === 'file') {
-                const file = await entry.getFile();
-                if (file.size <= 500 * 1024) {
-                  state.localFiles.set(rel, await file.text());
-                  state.localHandles.set(rel, entry);
-                }
+        const readDir = async (handle, prefix) => {
+          for await (const [name, entry] of handle.entries()) {
+            if (name.startsWith('.') || IGNORE_NAMES.has(name)) continue;
+            const rel = prefix ? prefix + '/' + name : name;
+            if (entry.kind === 'directory') await readDir(entry, rel);
+            else if (entry.kind === 'file') {
+              const file = await entry.getFile();
+              if (file.size <= 500 * 1024) {
+                state.localFiles.set(rel, await file.text());
+                state.localHandles.set(rel, entry);
               }
             }
-          };
-          await readDir(dirHandle, '');
-          finalizeLocalFolderLoad();
-          return;
-        } catch (err) {
-          if (err && err.name === 'AbortError') return;
+          }
+        };
+        await readDir(dirHandle, '');
+        finalizeLocalFolderLoad();
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        if (errEl) {
+          errEl.textContent = 'Browser directory handle is blocked in embedded frames. Use the Direct Disk Browser path above to work directly on files without uploading.';
+          errEl.classList.remove('hidden');
         }
       }
-      document.getElementById('local-folder-fallback').click();
     }
-
-    document.getElementById('local-folder-fallback').addEventListener('change', async (e) => {
-      const fileList = Array.from(e.target.files || []);
-      if (fileList.length === 0) return;
-      state.mode = 'local';
-      state.localRootHandle = null;
-      state.localHandles.clear();
-      state.localFiles.clear();
-
-      const firstRel = fileList[0].webkitRelativePath || fileList[0].name;
-      state.rootName = firstRel.includes('/') ? firstRel.split('/')[0] : 'local-folder';
-      state.displayRootName = state.rootName;
-      for (const file of fileList) {
-        if (file.size > 500 * 1024) continue;
-        const fullRel = file.webkitRelativePath || file.name;
-        const rel = fullRel.startsWith(state.rootName + '/') ? fullRel.slice(state.rootName.length + 1) : fullRel;
-        if (rel.split('/').some(p => p.startsWith('.') || IGNORE_NAMES.has(p))) continue;
-        state.localFiles.set(rel, await file.text());
-      }
-      e.target.value = '';
-      finalizeLocalFolderLoad();
-    });
 
     async function finalizeLocalFolderLoad() {
       closeFolderModal();
@@ -5569,7 +5783,7 @@ export function renderHtmlDashboard(
     function downloadMarkdownReport() {
       if (state.mode === 'workspace') {
         const a = document.createElement('a');
-        a.href = '/api/report.md';
+        a.href = '/api/report.md?root=' + encodeURIComponent(state.rootName || 'demo_repo');
         a.download = 'veriq-report.md';
         a.click();
         return;

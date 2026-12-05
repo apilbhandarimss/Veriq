@@ -168,28 +168,56 @@ export class ReviewEngine {
     // 2. Chunk files for LLM analysis
     let hadLlmFailure = false;
     let lastLlmError = "";
+    let fatalLlmError = false;
+    const isFatalProviderError = (msg: string): boolean => {
+      const lower = msg.toLowerCase();
+      return (
+        lower.includes("api_key") ||
+        lower.includes("api key") ||
+        lower.includes("not set") ||
+        lower.includes("permission denied") ||
+        lower.includes("(403)") ||
+        lower.includes("(401)") ||
+        lower.includes("(404)") ||
+        lower.includes("http 400") ||
+        lower.includes("http 401") ||
+        lower.includes("http 403") ||
+        lower.includes("http 404") ||
+        lower.includes("could not connect to local ollama")
+      );
+    };
     const instructionSuffix = combinedInstructions
       ? `\n\nCUSTOM REVIEW & EXTENSION INSTRUCTIONS (FOLLOW STRICTLY):\n${combinedInstructions}`
       : "";
     if (Object.keys(filesToLlm).length > 0) {
       const chunks = indexer.createChunks(filesToLlm, maxChunkTokens);
       for (const chunk of chunks) {
+        if (fatalLlmError) break;
         const chunkUserPrompt = this.buildChunkPrompt(outline, chunk);
 
+        const passTasks: Array<Promise<{ findings: Finding[]; ok: boolean; errorMessage?: string }>> = [];
         if (types.includes("quality")) {
-          const { findings, ok, errorMessage } = await this.runAnalysisPass(QUALITY_SYSTEM_PROMPT + instructionSuffix, chunkUserPrompt, "quality");
-          if (!ok) { hadLlmFailure = true; if (errorMessage) lastLlmError = errorMessage; }
-          allFindings.push(...findings);
+          passTasks.push(this.runAnalysisPass(QUALITY_SYSTEM_PROMPT + instructionSuffix, chunkUserPrompt, "quality"));
         }
         if (types.includes("memory_leak")) {
-          const { findings, ok, errorMessage } = await this.runAnalysisPass(MEMORY_LEAK_SYSTEM_PROMPT + instructionSuffix, chunkUserPrompt, "memory_leak");
-          if (!ok) { hadLlmFailure = true; if (errorMessage) lastLlmError = errorMessage; }
-          allFindings.push(...findings);
+          passTasks.push(this.runAnalysisPass(MEMORY_LEAK_SYSTEM_PROMPT + instructionSuffix, chunkUserPrompt, "memory_leak"));
         }
         if (types.includes("security")) {
-          const { findings, ok, errorMessage } = await this.runAnalysisPass(SECURITY_SYSTEM_PROMPT + instructionSuffix, chunkUserPrompt, "security");
-          if (!ok) { hadLlmFailure = true; if (errorMessage) lastLlmError = errorMessage; }
-          allFindings.push(...findings);
+          passTasks.push(this.runAnalysisPass(SECURITY_SYSTEM_PROMPT + instructionSuffix, chunkUserPrompt, "security"));
+        }
+
+        const results = await Promise.all(passTasks);
+        for (const res of results) {
+          if (!res.ok) {
+            hadLlmFailure = true;
+            if (res.errorMessage) {
+              lastLlmError = res.errorMessage;
+              if (isFatalProviderError(res.errorMessage)) {
+                fatalLlmError = true;
+              }
+            }
+          }
+          allFindings.push(...res.findings);
         }
       }
     }
@@ -215,8 +243,10 @@ export class ReviewEngine {
       this.cache.save();
     }
 
-    // 4. Triage & Explain pass
-    const triageSummary = await this.runTriagePass(outline, dedupedFindings, activeFiles, lastLlmError, combinedInstructions);
+    // 4. Triage & Explain pass (skip redundant LLM call if provider already failed fatally)
+    const triageSummary = fatalLlmError
+      ? this.buildAutomatedTriage(dedupedFindings, activeFiles, lastLlmError)
+      : await this.runTriagePass(outline, dedupedFindings, activeFiles, lastLlmError, combinedInstructions);
 
     const duration = Number(((Date.now() - startTime) / 1000).toFixed(2));
     return {
@@ -325,22 +355,32 @@ export class ReviewEngine {
       const resp = await this.provider.analyze(triageSystem, userPrompt, TRIAGE_JSON_SCHEMA);
       return normalizeTriageSummary(resp);
     } catch {
-      const risk = critCount > 0 || highCount > 1 ? "high" : findings.length > 0 ? "medium" : "low";
-      const note = lastLlmError ? ` (Model notice: ${lastLlmError.slice(0, 120)})` : "";
-      const reason = `Automated risk calculation based on ${findings.length} findings (${critCount} critical, ${highCount} high).${note}`;
-      return {
-        risk_level: risk,
-        reason,
-        cohorts: [
-          {
-            name: "Workspace Files",
-            description: "Active files reviewed in the current directory",
-            files: Object.keys(activeFiles).sort(),
-          },
-        ],
-        plain_english_summary: "Review completed using static analysis. See individual findings for details.",
-      };
+      return this.buildAutomatedTriage(findings, activeFiles, lastLlmError);
     }
+  }
+
+  private buildAutomatedTriage(
+    findings: Finding[],
+    activeFiles: Record<string, string>,
+    lastLlmError?: string
+  ): TriageSummary {
+    const critCount = findings.filter((f) => f.severity === "critical").length;
+    const highCount = findings.filter((f) => f.severity === "high").length;
+    const risk = critCount > 0 || highCount > 1 ? "high" : findings.length > 0 ? "medium" : "low";
+    const note = lastLlmError ? ` (Model notice: ${lastLlmError.slice(0, 120)})` : "";
+    const reason = `Automated risk calculation based on ${findings.length} findings (${critCount} critical, ${highCount} high).${note}`;
+    return {
+      risk_level: risk,
+      reason,
+      cohorts: [
+        {
+          name: "Workspace Files",
+          description: "Active files reviewed in the current directory",
+          files: Object.keys(activeFiles).sort(),
+        },
+      ],
+      plain_english_summary: "Review completed using static analysis. See individual findings for details.",
+    };
   }
 
   private static deduplicateFindings(findings: Finding[]): Finding[] {
