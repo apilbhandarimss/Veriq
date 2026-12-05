@@ -319,7 +319,9 @@
 
     .manifesto-stream {
       max-width: 60rem;
-      margin-bottom: 3rem;
+      margin-top: 4.5rem;
+      padding-top: 3.5rem;
+      border-top: 1px solid var(--border-hairline);
     }
 
     .manifesto-line {
@@ -341,6 +343,7 @@
 
     .manifesto-answer {
       margin-top: 2rem;
+      margin-bottom: 0;
       font-family: var(--font-display);
       font-size: clamp(1.3rem, 2.4vw, 1.95rem);
       font-weight: 600;
@@ -359,9 +362,6 @@
     }
 
     .hero-intro {
-      margin-top: 3rem;
-      padding-top: 2.75rem;
-      border-top: 1px solid var(--border-hairline);
       display: grid;
       grid-template-columns: 1.08fr 0.92fr;
       gap: 2.5rem;
@@ -1154,15 +1154,6 @@
           <span>Direct-on-Disk Editing</span>
         </div>
 
-        <div class="manifesto-stream" id="manifesto-stream">
-          <p class="manifesto-line is-active reveal-left" data-step="0" data-dir="-1">Tired of VS Code telemetry.</p>
-          <p class="manifesto-line reveal-right delay-1" data-step="1" data-dir="1">Tired of slop code.</p>
-          <p class="manifesto-line reveal-left delay-2" data-step="2" data-dir="-1">Tired of paying code review tool money.</p>
-          <p class="manifesto-answer reveal-tilt delay-3">
-            The best code reviewer is the <strong>compiler</strong>, <strong>basic rules</strong>, and <strong>documentation</strong> — and <strong>AI itself</strong>. The AI you already buy separately.
-          </p>
-        </div>
-
         <div class="hero-intro">
           <div class="reveal-left">
             <h1 class="hero-title">Introducing Veriq</h1>
@@ -1183,7 +1174,7 @@
           </div>
         </div>
 
-        <div class="frame-crosshair" style="margin-top: 3.25rem;">
+        <div class="frame-crosshair" style="margin-top: 2.75rem;">
           <span class="crosshair-mark ch-tl" aria-hidden="true"></span>
           <span class="crosshair-mark ch-tr" aria-hidden="true"></span>
           <span class="crosshair-mark ch-bl" aria-hidden="true"></span>
@@ -1210,6 +1201,15 @@
               </div>
             </div>
           </div>
+        </div>
+
+        <div class="manifesto-stream" id="manifesto-stream">
+          <p class="manifesto-line is-active reveal-left" data-step="0" data-dir="-1">Tired of VS Code telemetry.</p>
+          <p class="manifesto-line reveal-right delay-1" data-step="1" data-dir="1">Tired of slop code.</p>
+          <p class="manifesto-line reveal-left delay-2" data-step="2" data-dir="-1">Tired of paying code review tool money.</p>
+          <p class="manifesto-answer reveal-tilt delay-3">
+            The best code reviewer is the <strong>compiler</strong>, <strong>basic rules</strong>, and <strong>documentation</strong> — and <strong>AI itself</strong>. The AI you already buy separately.
+          </p>
         </div>
       </div>
     </section>
@@ -1816,19 +1816,20 @@ npm run build &amp;&amp; npm start</pre>
 
         if (manifestoLines.length > 0) {
           const vh = window.innerHeight || 900;
-          const triggerY = vh * 0.36;
+          const triggerY = vh * 0.56;
           let activeIdx = 0;
           manifestoLines.forEach((el, idx) => {
             const rect = el.getBoundingClientRect();
             if (rect.top <= triggerY) activeIdx = idx;
           });
           manifestoLines.forEach((el, idx) => {
-            el.classList.toggle('is-active', idx === activeIdx || (scrollY < 40 && idx === 0));
+            el.classList.toggle('is-active', idx === activeIdx);
             el.classList.toggle('is-muted-done', idx < activeIdx);
             if (!reducedMotion && el.classList.contains('is-visible')) {
+              const rect = el.getBoundingClientRect();
               const dir = Number(el.getAttribute('data-dir') || 1);
-              const scrub = Math.min(28, scrollY * 0.05) * dir;
-              el.style.transform = 'perspective(1200px) translate3d(' + scrub.toFixed(1) + 'px, 0, 0)';
+              const offset = Math.max(-22, Math.min(22, ((rect.top - vh * 0.52) / vh) * 32)) * dir;
+              el.style.transform = 'perspective(1200px) translate3d(' + offset.toFixed(1) + 'px, 0, 0)';
             }
           });
         }
