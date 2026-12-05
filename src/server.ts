@@ -1,5 +1,6 @@
 import "dotenv/config";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import express, { Request, Response } from "express";
@@ -10,6 +11,13 @@ import { ReviewReport } from "./core/schemas.js";
 import { ModelRegistry, ModelProviderType } from "./core/modelRegistry.js";
 import { extensionRegistry, ExtensionRule } from "./core/extensions.js";
 import { settingsStore } from "./core/settings.js";
+import { sessionStore } from "./core/session.js";
+import {
+  getPwaPngIcon,
+  PWA_ICON_SVG,
+  PWA_MANIFEST_JSON,
+  PWA_SERVICE_WORKER_JS,
+} from "./core/pwaAssets.js";
 import {
   BuildTarget,
   ProjectTemplate,
@@ -51,6 +59,50 @@ app.use(
   express.static(path.join(WORKSPACE_ROOT, "node_modules", "monaco-editor", "min", "vs"))
 );
 
+// PWA Web App Manifest, Service Worker & Icons
+app.get("/manifest.webmanifest", (_req: Request, res: Response) => {
+  res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache");
+  res.send(PWA_MANIFEST_JSON);
+});
+
+app.get("/sw.js", (_req: Request, res: Response) => {
+  res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Service-Worker-Allowed", "/");
+  res.send(PWA_SERVICE_WORKER_JS);
+});
+
+app.get("/icon.svg", (_req: Request, res: Response) => {
+  res.setHeader("Content-Type", "image/svg+xml; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=86400");
+  res.send(PWA_ICON_SVG);
+});
+
+app.get("/pwa-192x192.png", (_req: Request, res: Response) => {
+  res.setHeader("Content-Type", "image/png");
+  res.setHeader("Cache-Control", "public, max-age=86400");
+  res.send(getPwaPngIcon("192"));
+});
+
+app.get("/pwa-512x512.png", (_req: Request, res: Response) => {
+  res.setHeader("Content-Type", "image/png");
+  res.setHeader("Cache-Control", "public, max-age=86400");
+  res.send(getPwaPngIcon("512"));
+});
+
+app.get("/pwa-maskable-512x512.png", (_req: Request, res: Response) => {
+  res.setHeader("Content-Type", "image/png");
+  res.setHeader("Cache-Control", "public, max-age=86400");
+  res.send(getPwaPngIcon("maskable512"));
+});
+
+app.get("/apple-touch-icon.png", (_req: Request, res: Response) => {
+  res.setHeader("Content-Type", "image/png");
+  res.setHeader("Cache-Control", "public, max-age=86400");
+  res.send(getPwaPngIcon("apple180"));
+});
+
 const modelRegistry = new ModelRegistry();
 let latestReport: ReviewReport | null = null;
 
@@ -61,29 +113,125 @@ interface TreeNode {
   children?: TreeNode[];
 }
 
-function resolveWorkspaceFolder(requestedRoot?: string): { name: string; fullPath: string } {
-  const raw = (requestedRoot || "demo_repo").trim().replace(/^\/+|\/+$/g, "");
-  if (!raw || raw === "." || raw.includes("..")) {
-    throw new Error("Invalid folder name.");
+const BLOCKED_SYSTEM_PREFIXES = [
+  "/etc",
+  "/usr",
+  "/bin",
+  "/sbin",
+  "/boot",
+  "/dev",
+  "/proc",
+  "/sys",
+  "/lib",
+  "/lib64",
+  "/System",
+  "/Library/Keychains",
+];
+
+const BLOCKED_BROWSE_NAMES = new Set(["proc", "sys", "dev", "etc", "System"]);
+const BLOCKED_HIDDEN_DIRS = new Set([".ssh", ".gnupg", ".aws", ".kube", ".docker", ".git", ".veriq_cache"]);
+
+function expandHomePath(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed === "~") return os.homedir();
+  if (trimmed.startsWith("~/") || trimmed.startsWith("~\\")) {
+    return path.join(os.homedir(), trimmed.slice(2));
   }
-  const topSegment = raw.split(/[\\/]/)[0];
-  if (PROTECTED_ROOTS.has(topSegment) || topSegment.startsWith(".")) {
-    throw new Error(`Access to protected directory '${topSegment}' is not allowed.`);
+  return trimmed;
+}
+
+function isBlockedSystemDirectory(fullPath: string): boolean {
+  const normalized = path.resolve(fullPath);
+  const rootPath = path.parse(normalized).root;
+  if (normalized === rootPath) return true;
+  if (normalized === WORKSPACE_ROOT) return true;
+
+  const lower = normalized.toLowerCase();
+  for (const prefix of BLOCKED_SYSTEM_PREFIXES) {
+    if (normalized === prefix || normalized.startsWith(prefix + path.sep)) {
+      return true;
+    }
   }
-  const fullPath = path.resolve(WORKSPACE_ROOT, raw);
-  if (!fullPath.startsWith(WORKSPACE_ROOT + path.sep)) {
-    throw new Error("Folder path must stay within the workspace directory.");
+  if (
+    lower.startsWith("c:\\windows") ||
+    lower.startsWith("c:\\program files") ||
+    lower.startsWith("c:\\programdata")
+  ) {
+    return true;
   }
-  return { name: raw, fullPath };
+
+  const segments = normalized.split(/[\\/]/).filter(Boolean);
+  if (segments.some((seg) => BLOCKED_HIDDEN_DIRS.has(seg) || seg === "node_modules")) {
+    return true;
+  }
+
+  if (normalized.startsWith(WORKSPACE_ROOT + path.sep)) {
+    const rel = path.relative(WORKSPACE_ROOT, normalized);
+    const topSegment = rel.split(/[\\/]/)[0];
+    if (PROTECTED_ROOTS.has(topSegment) || topSegment.startsWith(".")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function resolveWorkspaceFolder(requestedRoot?: string): { name: string; key: string; fullPath: string } {
+  const rawInput = expandHomePath(requestedRoot || "demo_repo");
+  if (!rawInput || rawInput === ".") {
+    throw new Error("Invalid folder path.");
+  }
+  const segments = rawInput.split(/[\\/]/);
+  if (segments.includes("..")) {
+    throw new Error("Parent directory traversal ('..') is not allowed.");
+  }
+
+  const isAbs = path.isAbsolute(rawInput);
+  const fullPath = isAbs
+    ? path.resolve(rawInput)
+    : path.resolve(WORKSPACE_ROOT, rawInput.replace(/^\/+|\/+$/g, ""));
+
+  if (!isAbs) {
+    const relTrimmed = rawInput.replace(/^\/+|\/+$/g, "");
+    const topSegment = relTrimmed.split(/[\\/]/)[0];
+    if (PROTECTED_ROOTS.has(topSegment) || topSegment.startsWith(".")) {
+      throw new Error(`Access to protected directory '${topSegment}' is not allowed.`);
+    }
+    if (!fullPath.startsWith(WORKSPACE_ROOT + path.sep)) {
+      throw new Error("Relative folder path must stay within the workspace directory.");
+    }
+  }
+
+  if (isBlockedSystemDirectory(fullPath)) {
+    throw new Error(`Access to protected system or internal directory '${fullPath}' is not allowed.`);
+  }
+
+  if (fullPath.startsWith(WORKSPACE_ROOT + path.sep)) {
+    const relKey = path.relative(WORKSPACE_ROOT, fullPath).split(path.sep).join("/");
+    return { name: relKey, key: relKey, fullPath };
+  }
+
+  const displayName = path.basename(fullPath) || fullPath;
+  return { name: displayName, key: fullPath, fullPath };
 }
 
 function resolveSafeChildPath(rootFullPath: string, relPath: string): string {
   const cleanRel = relPath.trim().replace(/^\/+/, "");
-  if (!cleanRel || cleanRel.includes("..")) {
+  if (!cleanRel || cleanRel.split(/[\\/]/).includes("..")) {
     throw new Error("Invalid file path.");
   }
   const parts = cleanRel.split(/[\\/]/);
-  if (parts.some((p) => DEFAULT_IGNORES.has(p) || p.startsWith(".env") || PROTECTED_FILES.has(p))) {
+  const isWorkspaceRootDirect = rootFullPath === WORKSPACE_ROOT;
+  if (
+    parts.some(
+      (p) =>
+        DEFAULT_IGNORES.has(p) ||
+        p.startsWith(".env") ||
+        p.endsWith(".pem") ||
+        p === "id_rsa" ||
+        p === "id_ed25519" ||
+        (isWorkspaceRootDirect && PROTECTED_FILES.has(p))
+    )
+  ) {
     throw new Error("Access to protected path is not allowed.");
   }
   const resolved = path.resolve(rootFullPath, cleanRel);
@@ -263,21 +411,190 @@ async function runReviewTask(options?: {
 
 let initialScanPromise: Promise<ReviewReport> | null = null;
 
+function resolveActiveSessionRoot(): { name: string; key: string; fullPath: string } {
+  const savedRoot = sessionStore.get().activeRoot || "demo_repo";
+  try {
+    const resolved = resolveWorkspaceFolder(savedRoot);
+    if (fs.existsSync(resolved.fullPath) && fs.statSync(resolved.fullPath).isDirectory()) {
+      return resolved;
+    }
+  } catch {
+    // Fallback to default workspace repo below
+  }
+  return resolveWorkspaceFolder("demo_repo");
+}
+
 function getOrStartInitialReport(): Promise<ReviewReport> {
+  const active = resolveActiveSessionRoot();
+  const savedReport = sessionStore.getReport(active.key);
+  if (savedReport) {
+    latestReport = savedReport;
+    return Promise.resolve(savedReport);
+  }
   if (initialScanPromise) {
     return initialScanPromise;
   }
-  if (latestReport) {
-    return Promise.resolve(latestReport);
-  }
-  initialScanPromise = runReviewTask({ targetPath: "demo_repo", modelId: "mock-default" }).finally(() => {
-    initialScanPromise = null;
-  });
+  const savedModel = sessionStore.get().selectedModelId;
+  const preferredModel = savedModel && modelRegistry.get(savedModel) ? savedModel : "mock-default";
+  initialScanPromise = runReviewTask({ targetPath: active.key, modelId: preferredModel })
+    .then((report) => {
+      sessionStore.saveReport(active.key, report);
+      return report;
+    })
+    .catch(async (err) => {
+      if (preferredModel !== "mock-default") {
+        const fallback = await runReviewTask({ targetPath: active.key, modelId: "mock-default" });
+        fallback.llm_error = err instanceof Error ? err.message : String(err);
+        sessionStore.saveReport(active.key, fallback);
+        return fallback;
+      }
+      throw err;
+    })
+    .finally(() => {
+      initialScanPromise = null;
+    });
   return initialScanPromise;
 }
 
 app.get("/api/health", (_req: Request, res: Response) => {
   res.json({ status: "ok" });
+});
+
+app.get("/api/session", async (_req: Request, res: Response) => {
+  try {
+    const active = resolveActiveSessionRoot();
+    const report = await getOrStartInitialReport();
+    res.json({
+      session: {
+        ...sessionStore.getPublicState(),
+        activeRoot: active.key,
+        displayName: active.name,
+        fullPath: active.fullPath,
+      },
+      report,
+    });
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
+  }
+});
+
+app.put("/api/session", (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as {
+      activeRoot?: string;
+      openTabs?: string[];
+      activeFile?: string | null;
+      selectedModelId?: string;
+    };
+    let canonicalRoot: string | undefined;
+    let displayName: string | undefined;
+    if (typeof body.activeRoot === "string" && body.activeRoot.trim()) {
+      const resolved = resolveWorkspaceFolder(body.activeRoot);
+      if (!fs.existsSync(resolved.fullPath) || !fs.statSync(resolved.fullPath).isDirectory()) {
+        res.status(404).json({ error: `Folder does not exist: ${body.activeRoot}` });
+        return;
+      }
+      canonicalRoot = resolved.key;
+      displayName = resolved.name;
+    }
+    const updated = sessionStore.updateSession({
+      activeRoot: canonicalRoot,
+      openTabs: Array.isArray(body.openTabs) ? body.openTabs : undefined,
+      activeFile: body.activeFile,
+      selectedModelId: typeof body.selectedModelId === "string" ? body.selectedModelId : undefined,
+    });
+    const active = resolveActiveSessionRoot();
+    res.json({
+      session: {
+        activeRoot: updated.activeRoot,
+        displayName: displayName || active.name,
+        fullPath: active.fullPath,
+        openTabs: updated.openTabs,
+        activeFile: updated.activeFile,
+        selectedModelId: updated.selectedModelId,
+        recentRoots: updated.recentRoots,
+        updatedAt: updated.updatedAt,
+      },
+    });
+  } catch (err) {
+    res.status(400).json({ error: String(err) });
+  }
+});
+
+app.get("/api/fs/browse", (req: Request, res: Response) => {
+  try {
+    const active = resolveActiveSessionRoot();
+    const rawDir = typeof req.query.dir === "string" ? req.query.dir.trim() : "";
+    const defaultStartDir = path.isAbsolute(active.key)
+      ? path.dirname(active.fullPath)
+      : os.homedir() && fs.existsSync(os.homedir())
+      ? os.homedir()
+      : WORKSPACE_ROOT;
+    const requested = rawDir ? expandHomePath(rawDir) : defaultStartDir;
+    const targetDir = path.resolve(requested);
+
+    if (!fs.existsSync(targetDir) || !fs.statSync(targetDir).isDirectory()) {
+      res.status(404).json({ error: `Directory does not exist: ${targetDir}` });
+      return;
+    }
+
+    const baseName = path.basename(targetDir);
+    if (BLOCKED_BROWSE_NAMES.has(baseName) || BLOCKED_HIDDEN_DIRS.has(baseName)) {
+      res.status(403).json({ error: `Browsing protected directory '${targetDir}' is not allowed.` });
+      return;
+    }
+
+    const entries = fs.readdirSync(targetDir, { withFileTypes: true });
+    const folders = entries
+      .filter((e) => {
+        if (!e.isDirectory()) return false;
+        if (e.name.startsWith(".")) return false;
+        if (DEFAULT_IGNORES.has(e.name) || BLOCKED_BROWSE_NAMES.has(e.name)) return false;
+        const candidate = path.join(targetDir, e.name);
+        if (targetDir === WORKSPACE_ROOT && PROTECTED_ROOTS.has(e.name)) return false;
+        return candidate !== WORKSPACE_ROOT;
+      })
+      .map((e) => {
+        const full = path.join(targetDir, e.name);
+        const key = full.startsWith(WORKSPACE_ROOT + path.sep)
+          ? path.relative(WORKSPACE_ROOT, full).split(path.sep).join("/")
+          : full;
+        return { name: e.name, path: full, key };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    const parentCandidate = path.dirname(targetDir);
+    const parentDir = parentCandidate !== targetDir ? parentCandidate : null;
+
+    const recentFolders = sessionStore
+      .get()
+      .recentRoots.map((rootKey) => {
+        try {
+          const resolved = resolveWorkspaceFolder(rootKey);
+          if (!fs.existsSync(resolved.fullPath) || !fs.statSync(resolved.fullPath).isDirectory()) return null;
+          return {
+            key: resolved.key,
+            name: resolved.name,
+            fullPath: resolved.fullPath,
+            isWorkspace: !path.isAbsolute(resolved.key),
+          };
+        } catch {
+          return null;
+        }
+      })
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
+
+    res.json({
+      currentDir: targetDir,
+      parentDir,
+      homeDir: os.homedir(),
+      workspaceRoot: WORKSPACE_ROOT,
+      folders,
+      recentFolders,
+    });
+  } catch (err) {
+    res.status(400).json({ error: String(err) });
+  }
 });
 
 // Workspace & Filesystem APIs
@@ -425,14 +742,21 @@ app.post("/api/terminal/exec", async (req: Request, res: Response) => {
 
 app.get("/api/fs/tree", (req: Request, res: Response) => {
   try {
-    const rootParam = typeof req.query.root === "string" ? req.query.root : "demo_repo";
-    const { name, fullPath } = resolveWorkspaceFolder(rootParam);
-    if (!fs.existsSync(fullPath)) {
+    const rootParam = typeof req.query.root === "string" ? req.query.root : resolveActiveSessionRoot().key;
+    const activate = req.query.activate === "1" || req.query.activate === "true";
+    const { name, key, fullPath } = resolveWorkspaceFolder(rootParam);
+    if (!fs.existsSync(fullPath) || !fs.statSync(fullPath).isDirectory()) {
       res.status(404).json({ error: `Folder '${name}' does not exist.` });
       return;
     }
+    if (activate) {
+      sessionStore.setActiveWorkspace(key);
+    }
     res.json({
-      root: name,
+      root: key,
+      displayName: name,
+      fullPath,
+      cachedReport: sessionStore.getReport(key),
       tree: buildDirectoryTree(fullPath, fullPath),
     });
   } catch (err) {
@@ -552,10 +876,11 @@ app.get("/api/fs/file", (req: Request, res: Response) => {
 app.post("/api/fs/file", (req: Request, res: Response) => {
   try {
     const body = (req.body || {}) as { root?: string; path?: string; content?: string };
-    const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
-    const targetFile = resolveSafeChildPath(fullPath, String(body.path || ""));
+    const resolved = resolveWorkspaceFolder(body.root || "demo_repo");
+    const targetFile = resolveSafeChildPath(resolved.fullPath, String(body.path || ""));
     fs.mkdirSync(path.dirname(targetFile), { recursive: true });
     fs.writeFileSync(targetFile, String(body.content ?? ""), "utf-8");
+    sessionStore.invalidateReport(resolved.key);
     res.json({ ok: true, path: body.path });
   } catch (err) {
     res.status(400).json({ error: String(err) });
@@ -577,15 +902,16 @@ app.post("/api/fs/folder", (req: Request, res: Response) => {
 app.post("/api/fs/rename", (req: Request, res: Response) => {
   try {
     const body = (req.body || {}) as { root?: string; oldPath?: string; newPath?: string };
-    const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
-    const srcPath = resolveSafeChildPath(fullPath, String(body.oldPath || ""));
-    const destPath = resolveSafeChildPath(fullPath, String(body.newPath || ""));
+    const resolved = resolveWorkspaceFolder(body.root || "demo_repo");
+    const srcPath = resolveSafeChildPath(resolved.fullPath, String(body.oldPath || ""));
+    const destPath = resolveSafeChildPath(resolved.fullPath, String(body.newPath || ""));
     if (!fs.existsSync(srcPath)) {
       res.status(404).json({ error: "Source path not found." });
       return;
     }
     fs.mkdirSync(path.dirname(destPath), { recursive: true });
     fs.renameSync(srcPath, destPath);
+    sessionStore.invalidateReport(resolved.key);
     res.json({ ok: true, oldPath: body.oldPath, newPath: body.newPath });
   } catch (err) {
     res.status(400).json({ error: String(err) });
@@ -595,13 +921,14 @@ app.post("/api/fs/rename", (req: Request, res: Response) => {
 app.delete("/api/fs/entry", (req: Request, res: Response) => {
   try {
     const body = (req.body || {}) as { root?: string; path?: string };
-    const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
-    const targetPath = resolveSafeChildPath(fullPath, String(body.path || ""));
+    const resolved = resolveWorkspaceFolder(body.root || "demo_repo");
+    const targetPath = resolveSafeChildPath(resolved.fullPath, String(body.path || ""));
     if (!fs.existsSync(targetPath)) {
       res.status(404).json({ error: "Path not found." });
       return;
     }
     fs.rmSync(targetPath, { recursive: true, force: true });
+    sessionStore.invalidateReport(resolved.key);
     res.json({ ok: true, path: body.path });
   } catch (err) {
     res.status(400).json({ error: String(err) });
@@ -1465,6 +1792,14 @@ app.post("/api/review", async (req: Request, res: Response) => {
       res.status(502).json({ error: report.llm_error, report });
       return;
     }
+    if (!body.files) {
+      try {
+        const resolved = resolveWorkspaceFolder(body.path);
+        sessionStore.saveReport(resolved.key, report);
+      } catch {
+        // Ignore if transient root
+      }
+    }
     res.json(report);
   } catch (err) {
     res.status(400).json({ error: String(err) });
@@ -1679,6 +2014,14 @@ app.post("/api/review/fix", async (req: Request, res: Response) => {
       fs.mkdirSync(path.dirname(targetOnDisk), { recursive: true });
       fs.writeFileSync(targetOnDisk, updatedContent, "utf-8");
       savedToDisk = true;
+      if (body.root) {
+        try {
+          const resolved = resolveWorkspaceFolder(body.root);
+          sessionStore.invalidateReport(resolved.key);
+        } catch {
+          // Ignore invalid root key
+        }
+      }
     }
 
     res.json({
@@ -1754,13 +2097,23 @@ app.post("/api/project/description", async (req: Request, res: Response) => {
 
 app.get("/", async (_req: Request, res: Response) => {
   try {
+    const active = resolveActiveSessionRoot();
     const report = await getOrStartInitialReport();
+    const pub = sessionStore.getPublicState();
     const html = renderHtmlDashboard(
       report,
       modelRegistry.list(),
       extensionRegistry.list(),
       modelRegistry.getEnvStatus(),
-      settingsStore.get()
+      settingsStore.get(),
+      {
+        activeRoot: active.key,
+        displayName: active.name,
+        openTabs: active.key === pub.activeRoot ? pub.openTabs : [],
+        activeFile: active.key === pub.activeRoot ? pub.activeFile : null,
+        selectedModelId: pub.selectedModelId,
+        recentRoots: pub.recentRoots,
+      }
     );
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.send(html);

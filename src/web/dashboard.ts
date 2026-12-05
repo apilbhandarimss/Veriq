@@ -3,18 +3,43 @@ import { ModelProfileView } from "../core/modelRegistry.js";
 import { VeriqExtension } from "../core/extensions.js";
 import { WorkspaceSettings } from "../core/settings.js";
 
+export interface InitialSessionContext {
+  activeRoot: string;
+  displayName: string;
+  openTabs: string[];
+  activeFile: string | null;
+  selectedModelId: string;
+  recentRoots: string[];
+}
+
 export function renderHtmlDashboard(
   reportData: ReviewReport,
   initialModels: ModelProfileView[],
   initialExtensions: VeriqExtension[],
   initialEnvStatus: Array<{ name: string; configured: boolean }>,
-  initialSettings?: WorkspaceSettings
+  initialSettings?: WorkspaceSettings,
+  initialSession?: InitialSessionContext
 ): string {
   const safeJson = (val: unknown) => JSON.stringify(val).replace(/</g, "\\u003c");
+  const escapeSsrText = (s: string) =>
+    String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  const resolvedSession: InitialSessionContext = initialSession || {
+    activeRoot: "demo_repo",
+    displayName: "demo_repo",
+    openTabs: [],
+    activeFile: null,
+    selectedModelId: "mock-default",
+    recentRoots: ["demo_repo"],
+  };
   const initialReportJson = safeJson(reportData);
   const initialModelsJson = safeJson(initialModels);
   const initialExtensionsJson = safeJson(initialExtensions);
   const initialEnvJson = safeJson(initialEnvStatus);
+  const initialSessionJson = safeJson(resolvedSession);
   const initialServerSettingsJson = safeJson(
     initialSettings || {
       toolchain: {
@@ -28,6 +53,7 @@ export function renderHtmlDashboard(
       },
     }
   );
+  const ssrDisplayRoot = escapeSsrText(resolvedSession.displayName || resolvedSession.activeRoot || "demo_repo");
 
   return `<!DOCTYPE html>
 <html lang="en" class="dark">
@@ -35,6 +61,15 @@ export function renderHtmlDashboard(
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Veriq — Code Editor & Review</title>
+  <meta name="description" content="Code Quality, Memory Leak, and Security Review IDE">
+  <meta name="theme-color" content="#131519">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Veriq">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <script src="https://cdn.tailwindcss.com"></script>
   <script>tailwind.config = { darkMode: 'class' };</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -156,12 +191,12 @@ export function renderHtmlDashboard(
 <body class="h-screen flex flex-col overflow-hidden select-none">
 
   <!-- Minimal Top Workbench Bar -->
-  <header class="h-11 shrink-0 border-b border-hairline bg-panel px-4 flex items-center justify-between gap-6">
+  <header class="h-11 shrink-0 border-b border-hairline bg-panel px-4 flex items-center justify-between gap-4">
     <div class="flex items-center gap-2.5 min-w-0">
       <span class="text-sm font-semibold tracking-tight text-main whitespace-nowrap shrink-0">Veriq</span>
       <span class="text-muted-ink shrink-0" aria-hidden="true">/</span>
-      <button onclick="openFolderModal()" id="breadcrumb-folder" class="text-xs font-mono text-sub hover:text-main transition-colors truncate whitespace-nowrap" title="Open or scaffold project">
-        demo_repo
+      <button onclick="openFolderModal()" id="breadcrumb-folder" class="text-xs font-mono text-sub hover:text-main transition-colors truncate whitespace-nowrap" title="Open project or disk folder">
+        ${ssrDisplayRoot}
       </button>
       <span id="breadcrumb-sep" class="text-muted-ink shrink-0 hidden" aria-hidden="true">/</span>
       <span id="breadcrumb-file" class="text-xs font-mono text-main truncate hidden"></span>
@@ -183,8 +218,14 @@ export function renderHtmlDashboard(
       <button onclick="runWorkspaceReview()" id="run-review-btn" class="btn-primary px-3.5 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0">
         Review
       </button>
+      <button onclick="triggerPwaInstall()" id="pwa-install-btn" class="btn-secondary px-2.5 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0" title="Install Veriq as a standalone desktop or web app">
+        Install App
+      </button>
     </div>
   </header>
+  <div id="offline-banner" class="hidden shrink-0 px-4 py-1 text-[11px] bg-panel border-b border-hairline flex items-center justify-between" style="color: var(--sev-medium)">
+    <span>Offline mode — cached workspace UI is ready; cloud AI calls require internet or local Ollama.</span>
+  </div>
 
   <!-- Main IDE Workbench -->
   <div class="flex-1 flex min-h-0 overflow-hidden" id="workbench-root">
@@ -450,7 +491,7 @@ export function renderHtmlDashboard(
         <div id="drawer-terminal" class="flex-1 flex flex-col min-h-0 bg-canvas">
           <div id="terminal-history" class="flex-1 overflow-y-auto p-3 font-mono text-xs text-main space-y-1.5 select-text"></div>
           <div class="h-8 px-3 border-t border-hairline flex items-center gap-2 bg-panel shrink-0">
-            <span id="terminal-prompt" class="font-mono text-xs text-sub shrink-0">device:demo_repo $</span>
+            <span id="terminal-prompt" class="font-mono text-xs text-sub shrink-0">device:${ssrDisplayRoot} $</span>
             <input id="terminal-input" type="text" placeholder="Device shell (bash, cd, ls, git, g++, cmake, python3, npm...)" class="flex-1 bg-transparent font-mono text-xs text-main outline-none" />
           </div>
         </div>
@@ -927,31 +968,54 @@ export function renderHtmlDashboard(
 
   <!-- Open / New Project Modal -->
   <div id="folder-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
-    <div class="w-full max-w-lg bg-elevated border border-hairline rounded-lg overflow-hidden shadow-xl">
+    <div class="w-full max-w-2xl bg-elevated border border-hairline rounded-lg overflow-hidden shadow-xl">
       <div class="px-4 py-3 border-b border-hairline bg-panel flex items-center justify-between">
         <div class="flex items-center gap-2">
-          <button onclick="setFolderModalTab('open')" id="fmtab-open" class="px-2.5 py-1 text-xs font-medium rounded bg-active-item text-main">Open Folder</button>
+          <button onclick="setFolderModalTab('open')" id="fmtab-open" class="px-2.5 py-1 text-xs font-medium rounded bg-active-item text-main">Open Folder on Disk</button>
           <button onclick="setFolderModalTab('scaffold')" id="fmtab-scaffold" class="px-2.5 py-1 text-xs font-medium rounded text-sub hover:text-main">New Project</button>
         </div>
         <button onclick="closeFolderModal()" class="text-xs text-sub hover:text-main">Close</button>
       </div>
 
       <!-- Open Existing Tab -->
-      <div id="fmpane-open" class="p-4 space-y-4 text-xs">
+      <div id="fmpane-open" class="p-4 space-y-4 text-xs max-h-[75vh] overflow-y-auto">
+        <!-- Direct Disk Browser (Zero Upload) -->
         <div class="space-y-2">
-          <div class="font-medium text-sub">Workspace Folders</div>
-          <div id="workspace-folders-list" class="divide-y border-hairline border rounded bg-canvas max-h-48 overflow-y-auto"></div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-medium text-main">Browse Folder on Computer (Direct Disk Access — No Upload)</span>
+            <div class="flex items-center gap-1.5">
+              <button onclick="browseDiskUp()" id="browse-up-btn" class="btn-secondary px-2 py-0.5 text-[11px] rounded">Up</button>
+              <button onclick="browseDiskQuick('home')" class="btn-secondary px-2 py-0.5 text-[11px] rounded">Home (~)</button>
+              <button onclick="browseDiskQuick('workspace')" class="btn-secondary px-2 py-0.5 text-[11px] rounded">Workspace</button>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="disk-path-input" type="text" placeholder="/Users/you/project or ~/my-app" class="input-field flex-1 px-2.5 py-1.5 font-mono rounded" />
+            <button onclick="browseEnteredPath()" class="btn-secondary px-3 py-1.5 font-medium rounded whitespace-nowrap">Go</button>
+            <button onclick="openEnteredDiskPath()" class="btn-primary px-3 py-1.5 font-medium rounded whitespace-nowrap">Open Folder</button>
+          </div>
+          <div id="disk-folders-list" class="divide-y border-hairline border rounded bg-canvas max-h-44 overflow-y-auto"></div>
         </div>
+
+        <!-- Workspace & Recent Projects -->
         <div class="space-y-2">
-          <div class="font-medium text-sub">Create Empty Folder</div>
+          <div class="font-medium text-sub">Workspace &amp; Recent Projects</div>
+          <div id="workspace-folders-list" class="divide-y border-hairline border rounded bg-canvas max-h-36 overflow-y-auto"></div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="font-medium text-sub">Create Empty Workspace Folder</div>
           <div class="flex items-center gap-2">
             <input id="new-workspace-folder-input" type="text" placeholder="my-folder" class="input-field flex-1 px-2.5 py-1.5 font-mono rounded" />
-            <button onclick="createAndOpenWorkspaceFolder()" class="btn-primary px-3 py-1.5 font-medium rounded whitespace-nowrap">Create</button>
+            <button onclick="createAndOpenWorkspaceFolder()" class="btn-secondary px-3 py-1.5 font-medium rounded whitespace-nowrap">Create</button>
           </div>
         </div>
-        <div class="pt-3 border-t border-hairline flex items-center justify-between gap-3">
-          <div class="text-sub">Or open a folder from your computer</div>
-          <button onclick="openLocalComputerFolder()" class="btn-secondary px-3 py-1.5 font-medium rounded whitespace-nowrap shrink-0">Browse Computer</button>
+
+        <div id="folder-open-error" class="hidden text-[11px] text-error"></div>
+
+        <div class="pt-2 border-t border-hairline flex items-center justify-between gap-3 text-[11px]">
+          <span class="text-muted-ink">Using a remote hosted browser without local disk access?</span>
+          <button onclick="openLocalComputerFolder()" class="text-sub hover:text-main underline whitespace-nowrap shrink-0">Use Browser Picker</button>
         </div>
         <input id="local-folder-fallback" type="file" webkitdirectory directory multiple class="hidden" />
       </div>
@@ -983,6 +1047,27 @@ export function renderHtmlDashboard(
         <div class="flex items-center justify-end gap-2">
           <button onclick="closeFolderModal()" class="px-3 py-1.5 text-sub hover:text-main">Cancel</button>
           <button onclick="createScaffoldedProject()" class="btn-primary px-3.5 py-1.5 font-medium rounded">Create Project</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Install App Guide Modal (shown when browser doesn't trigger native beforeinstallprompt) -->
+  <div id="install-app-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-elevated border border-hairline rounded-lg overflow-hidden shadow-xl">
+      <div class="px-4 py-3 border-b border-hairline bg-panel flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-main">Install Veriq as an App</h3>
+        <button onclick="closeInstallAppModal()" class="text-xs text-sub hover:text-main">Close</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs text-sub leading-relaxed">
+        <p id="install-guide-text" class="text-main"></p>
+        <div class="p-2.5 border border-hairline rounded bg-canvas space-y-1.5">
+          <div class="text-[11px] font-medium text-main">Desktop Window Launch</div>
+          <div class="font-mono text-[11px] text-sub break-all" id="install-app-url">http://localhost:3000</div>
+          <div class="flex items-center gap-2 pt-1">
+            <button onclick="copyInstallUrl()" id="copy-install-url-btn" class="btn-secondary px-2.5 py-1 text-[11px] rounded">Copy App URL</button>
+            <button onclick="copyDesktopLaunchCmd()" id="copy-desktop-cmd-btn" class="btn-secondary px-2.5 py-1 text-[11px] rounded">Copy Chrome App Command</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1037,6 +1122,7 @@ export function renderHtmlDashboard(
     const INITIAL_EXTENSIONS = ${initialExtensionsJson};
     const INITIAL_ENV = ${initialEnvJson};
     const INITIAL_SERVER_SETTINGS = ${initialServerSettingsJson};
+    const INITIAL_SESSION = ${initialSessionJson};
 
     const DEFAULT_SHORTCUTS = {
       saveFile: 'Mod+S',
@@ -1111,15 +1197,18 @@ export function renderHtmlDashboard(
 
     const state = {
       mode: 'workspace',
-      rootName: 'demo_repo',
+      rootName: INITIAL_SESSION.activeRoot || 'demo_repo',
+      displayRootName: INITIAL_SESSION.displayName || 'demo_repo',
       tree: [],
       expandedFolders: new Set(),
       openTabs: [],
       activeFile: null,
       report: INITIAL_REPORT,
+      reviewError: (INITIAL_REPORT && INITIAL_REPORT.llm_error) ? INITIAL_REPORT.llm_error : null,
+      reviewGeneration: 0,
       models: INITIAL_MODELS,
       envStatus: INITIAL_ENV,
-      selectedModelId: 'mock-default',
+      selectedModelId: INITIAL_SESSION.selectedModelId || 'mock-default',
       localDiscoveryLoaded: false,
       extensions: INITIAL_EXTENSIONS,
       extTab: 'installed',
@@ -1138,6 +1227,7 @@ export function renderHtmlDashboard(
       pendingDeletePath: null,
       pendingExtMdId: null,
       selectedTemplate: 'cpp',
+      browseDirMeta: null,
       localHandles: new Map(),
       localRootHandle: null,
       localFiles: new Map(),
@@ -1145,6 +1235,7 @@ export function renderHtmlDashboard(
       savingInFlight: false,
       liveReviewBusy: false,
       liveReviewTimer: null,
+      deferredInstallPrompt: null,
       monacoReady: false,
       monacoEditor: null,
       monacoApi: null,
@@ -1157,7 +1248,7 @@ export function renderHtmlDashboard(
       serverSettings: INITIAL_SERVER_SETTINGS,
       terminalHistory: [],
       terminalHistoryIdx: -1,
-      terminalPromptText: 'device:demo_repo $',
+      terminalPromptText: 'device:' + (INITIAL_SESSION.displayName || 'demo_repo') + ' $',
       terminalSessionId: 'term-' + Math.random().toString(36).slice(2, 9),
       recordingShortcutKey: null,
     };
@@ -2154,6 +2245,7 @@ export function renderHtmlDashboard(
     function setActiveModel(id) {
       state.selectedModelId = id;
       try { localStorage.setItem('veriq.selectedModelId', id); } catch {}
+      syncSessionToServer();
       renderModelSelect();
       renderModelsList();
       renderSettingsAgents();
@@ -3231,39 +3323,122 @@ export function renderHtmlDashboard(
       if (state.monacoEditor) setTimeout(() => state.monacoEditor.layout(), 20);
     }
 
+    let sessionSyncTimer = null;
+    function syncSessionToServer(immediate = false) {
+      if (state.mode !== 'workspace') return;
+      const send = () => {
+        fetch('/api/session', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            activeRoot: state.rootName,
+            openTabs: state.openTabs.map(t => t.path),
+            activeFile: state.activeFile,
+            selectedModelId: state.selectedModelId,
+          })
+        }).catch(() => {});
+      };
+      if (immediate) {
+        clearTimeout(sessionSyncTimer);
+        send();
+      } else {
+        clearTimeout(sessionSyncTimer);
+        sessionSyncTimer = setTimeout(send, 120);
+      }
+    }
+
+    function resetReportForPendingReview(label) {
+      state.reviewError = null;
+      state.fixedFindings.clear();
+      state.fixErrors.clear();
+      state.liveSuggestionsByFile.clear();
+      state.report = {
+        repo_path: label,
+        scanned_files_count: 0,
+        total_estimated_tokens: 0,
+        duration_seconds: 0,
+        triage: {
+          risk_level: 'low',
+          reason: 'Scanning ' + label + '...',
+          plain_english_summary: 'Loading files and running initial review for ' + label + '...',
+          cohorts: [],
+        },
+        findings: [],
+      };
+      syncMonacoMarkers();
+      renderFindings();
+      renderSummary();
+    }
+
     // Workspace & File Loading
-    async function loadWorkspaceTree(folderName, openFirst = true) {
+    async function loadWorkspaceTree(folderKey, openFirst = true, options = {}) {
       state.mode = 'workspace';
-      state.rootName = folderName;
+      state.rootName = folderKey;
+      state.displayRootName = folderKey.split(/[\\/]/).filter(Boolean).pop() || folderKey;
       state.localRootHandle = null;
       state.localHandles.clear();
       state.localFiles.clear();
+      try { localStorage.removeItem('veriq.localSession.v1'); } catch {}
 
-      const res = await fetch('/api/fs/tree?root=' + encodeURIComponent(folderName));
+      if (!options.preserveReport) {
+        resetReportForPendingReview(state.displayRootName);
+      }
+
+      const activateFlag = options.skipActivate ? '0' : '1';
+      const res = await fetch('/api/fs/tree?root=' + encodeURIComponent(folderKey) + '&activate=' + activateFlag);
       const data = await readJsonSafe(res);
       if (!res.ok) throw new Error(data.error || 'Failed to load folder');
 
       for (const tab of state.openTabs) if (tab.model) tab.model.dispose();
+      state.rootName = data.root || folderKey;
+      state.displayRootName = data.displayName || state.rootName.split(/[\\/]/).filter(Boolean).pop() || state.rootName;
       state.tree = data.tree || [];
+      state.expandedFolders.clear();
       state.openTabs = [];
       state.activeFile = null;
       state.liveSuggestionsByFile.clear();
 
-      document.getElementById('explorer-title').textContent = folderName;
-      document.getElementById('breadcrumb-folder').textContent = folderName;
+      if (options.preserveReport && data.cachedReport) {
+        state.report = data.cachedReport;
+        state.reviewError = data.cachedReport.llm_error || null;
+      }
+
+      document.getElementById('explorer-title').textContent = state.displayRootName;
+      const bFolder = document.getElementById('breadcrumb-folder');
+      bFolder.textContent = state.displayRootName;
+      bFolder.title = state.rootName;
 
       await Promise.all([refreshWorkspaceSymbols(), refreshBuildTargets(), refreshTerminalPrompt()]);
       renderTree();
       renderTabs();
 
-      if (openFirst) {
+      const allPaths = collectAllWorkspaceFiles(state.tree);
+      const restoreList = Array.isArray(options.restoreTabs) ? options.restoreTabs.filter(p => allPaths.includes(p)) : [];
+      if (restoreList.length > 0) {
+        for (const fp of restoreList) {
+          await openFile(fp, null, true);
+        }
+        const targetActive = (options.restoreActiveFile && restoreList.includes(options.restoreActiveFile))
+          ? options.restoreActiveFile
+          : restoreList[0];
+        await openFile(targetActive, null, true);
+      } else if (openFirst) {
         const first = findFirstFile(state.tree);
-        if (first) await openFile(first);
+        if (first) await openFile(first, null, true);
         else renderEditorView();
       } else {
         renderEditorView();
       }
+
+      syncSessionToServer(true);
+      if (options.preserveReport) {
+        syncMonacoMarkers();
+        renderFindings();
+        renderSummary();
+        renderTree();
+      }
       if (state.inspectorTab === 'preview') renderLivePreview();
+      return { hasCachedReport: Boolean(data.cachedReport) };
     }
 
     function findFirstFile(nodes) {
@@ -3327,7 +3502,7 @@ export function renderHtmlDashboard(
       state.tree = rootNodes;
     }
 
-    async function openFile(filePath, focusLine = null) {
+    async function openFile(filePath, focusLine = null, skipSessionSync = false) {
       let tab = state.openTabs.find(t => t.path === filePath);
       if (!tab) {
         let content = '';
@@ -3357,10 +3532,16 @@ export function renderHtmlDashboard(
       }
 
       state.activeFile = filePath;
+      const parentParts = filePath.split('/');
+      for (let i = 1; i < parentParts.length; i++) {
+        state.expandedFolders.add(parentParts.slice(0, i).join('/'));
+      }
       renderTree();
       renderTabs();
       renderEditorView();
       syncMonacoMarkers();
+
+      if (!skipSessionSync) syncSessionToServer();
 
       if (focusLine && state.monacoEditor) {
         state.monacoEditor.revealLineInCenter(focusLine);
@@ -3384,6 +3565,7 @@ export function renderHtmlDashboard(
       renderTree();
       renderTabs();
       renderEditorView();
+      syncSessionToServer();
       if (state.scopeFilter === 'file') renderFindings();
     }
 
@@ -3467,15 +3649,18 @@ export function renderHtmlDashboard(
     }
 
     async function runWorkspaceReview() {
-      if (state.reviewing) return;
+      state.reviewGeneration++;
+      const myGen = state.reviewGeneration;
       state.reviewing = true;
+      state.reviewError = null;
       const btn = document.getElementById('run-review-btn');
       btn.textContent = 'Reviewing...';
       btn.disabled = true;
 
       const modelId = state.selectedModelId || undefined;
       const activeModel = state.models.find(m => m.id === modelId);
-      logOutput('Reviewing ' + state.rootName + ' with ' + (activeModel ? activeModel.name : 'default') + '...');
+      const label = state.displayRootName || state.rootName;
+      logOutput('Reviewing ' + label + ' with ' + (activeModel ? activeModel.name : 'default') + '...');
 
       try {
         let payload;
@@ -3490,11 +3675,15 @@ export function renderHtmlDashboard(
 
         const res = await fetch('/api/review', {
           method: 'POST',
+          cache: 'no-store',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
         const data = await readJsonSafe(res);
+        if (myGen !== state.reviewGeneration) return;
+
         if (res.ok) {
+          state.reviewError = data.llm_error || null;
           state.report = data;
           state.fixedFindings.clear();
           state.fixErrors.clear();
@@ -3507,14 +3696,55 @@ export function renderHtmlDashboard(
             : getActiveModelLabel();
           logOutput('Review finished [' + genBy + ']: ' + (data.findings || []).length + ' findings (' + (data.duration_seconds || 0) + 's)');
         } else {
-          logOutput('Review error: ' + (data.error || 'Unknown error'));
+          const errMsg = data.error || ('Review failed (HTTP ' + res.status + ')');
+          state.reviewError = errMsg;
+          state.report = (data && data.report) ? data.report : {
+            repo_path: label,
+            scanned_files_count: collectAllWorkspaceFiles(state.tree).length,
+            total_estimated_tokens: 0,
+            duration_seconds: 0,
+            triage: {
+              risk_level: 'high',
+              reason: errMsg,
+              plain_english_summary: 'Review failed: ' + errMsg,
+              cohorts: []
+            },
+            findings: []
+          };
+          renderTree();
+          syncMonacoMarkers();
+          renderFindings();
+          renderSummary();
+          logOutput('Review error: ' + errMsg);
         }
       } catch (err) {
-        logOutput('Review request failed: ' + String(err));
+        if (myGen !== state.reviewGeneration) return;
+        const errMsg = String(err);
+        state.reviewError = errMsg;
+        state.report = {
+          repo_path: label,
+          scanned_files_count: collectAllWorkspaceFiles(state.tree).length,
+          total_estimated_tokens: 0,
+          duration_seconds: 0,
+          triage: {
+            risk_level: 'high',
+            reason: errMsg,
+            plain_english_summary: 'Review request failed: ' + errMsg,
+            cohorts: []
+          },
+          findings: []
+        };
+        renderTree();
+        syncMonacoMarkers();
+        renderFindings();
+        renderSummary();
+        logOutput('Review request failed: ' + errMsg);
       } finally {
-        state.reviewing = false;
-        btn.textContent = 'Review';
-        btn.disabled = false;
+        if (myGen === state.reviewGeneration) {
+          state.reviewing = false;
+          btn.textContent = 'Review';
+          btn.disabled = false;
+        }
       }
     }
 
@@ -4157,8 +4387,23 @@ export function renderHtmlDashboard(
       document.getElementById('filtered-label').textContent = list.length + ' shown';
       container.innerHTML = '';
 
+      if (state.reviewError) {
+        const errBanner = document.createElement('div');
+        errBanner.className = 'p-3 border-b border-hairline bg-canvas space-y-1.5 text-xs';
+        errBanner.innerHTML = \`
+          <div class="font-medium" style="color: var(--sev-critical)">AI Review Error</div>
+          <div class="text-sub leading-relaxed">\${escapeHtml(state.reviewError)}</div>
+        \`;
+        container.appendChild(errBanner);
+      }
+
       if (list.length === 0) {
-        container.innerHTML = '<div class="p-6 text-xs text-sub">No issues or suggestions match this filter.</div>';
+        const emptyMsg = document.createElement('div');
+        emptyMsg.className = 'p-6 text-xs text-sub';
+        emptyMsg.textContent = state.reviewing
+          ? ('Reviewing ' + (state.displayRootName || state.rootName) + '...')
+          : 'No issues or suggestions match this filter.';
+        container.appendChild(emptyMsg);
         return;
       }
 
@@ -4728,11 +4973,13 @@ export function renderHtmlDashboard(
       riskEl.style.color = riskStyle;
       riskEl.textContent = risk;
 
-      document.getElementById('summary-reason').textContent = triage.reason || '';
+      const reasonEl = document.getElementById('summary-reason');
+      reasonEl.textContent = state.reviewError ? state.reviewError : (triage.reason || '');
+      reasonEl.style.color = state.reviewError ? 'var(--sev-critical)' : '';
       document.getElementById('summary-files').textContent = String(report.scanned_files_count || 0);
       document.getElementById('summary-tokens').textContent = '~' + Number(report.total_estimated_tokens || 0).toLocaleString();
       document.getElementById('summary-duration').textContent = (report.duration_seconds || 0) + 's';
-      document.getElementById('summary-explain').textContent = triage.plain_english_summary || 'Review completed.';
+      document.getElementById('summary-explain').textContent = triage.plain_english_summary || (state.reviewing ? 'Review in progress...' : 'Review completed.');
 
       const cohortsEl = document.getElementById('summary-cohorts');
       cohortsEl.innerHTML = '';
@@ -4890,34 +5137,194 @@ export function renderHtmlDashboard(
       });
     }
 
+    async function browseDiskDirectory(dirPath = '') {
+      const listEl = document.getElementById('disk-folders-list');
+      const errEl = document.getElementById('folder-open-error');
+      const pathInput = document.getElementById('disk-path-input');
+      if (errEl) errEl.classList.add('hidden');
+      if (listEl) listEl.innerHTML = '<div class="px-3 py-2 text-xs text-sub">Loading directories...</div>';
+      try {
+        const q = dirPath ? ('?dir=' + encodeURIComponent(dirPath)) : '';
+        const res = await fetch('/api/fs/browse' + q);
+        const data = await readJsonSafe(res);
+        if (!res.ok) {
+          if (listEl) listEl.innerHTML = '';
+          if (errEl) { errEl.textContent = data.error || 'Could not browse directory'; errEl.classList.remove('hidden'); }
+          return;
+        }
+        state.browseDirMeta = data;
+        if (pathInput && data.currentDir) pathInput.value = data.currentDir;
+        const upBtn = document.getElementById('browse-up-btn');
+        if (upBtn) upBtn.disabled = !data.parentDir;
+
+        listEl.innerHTML = '';
+        const folders = data.folders || [];
+        if (folders.length === 0) {
+          listEl.innerHTML = '<div class="px-3 py-2 text-xs text-muted-ink">No subdirectories here. Click Open Folder above to open this directory.</div>';
+        } else {
+          for (const item of folders) {
+            const row = document.createElement('div');
+            row.className = 'px-3 py-1.5 flex items-center justify-between gap-2 hover-item transition-colors';
+            const enterBtn = document.createElement('button');
+            enterBtn.className = 'flex items-center gap-2 text-left font-mono text-xs text-main truncate flex-1 min-w-0';
+            enterBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" class="shrink-0 text-sub"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span class="truncate">' + escapeHtml(item.name) + '</span>';
+            enterBtn.onclick = () => browseDiskDirectory(item.path);
+
+            const openBtn = document.createElement('button');
+            openBtn.className = 'btn-secondary px-2 py-0.5 text-[11px] rounded shrink-0';
+            openBtn.textContent = 'Open';
+            openBtn.onclick = async () => {
+              closeFolderModal();
+              await loadWorkspaceTree(item.key);
+              await runWorkspaceReview();
+            };
+
+            row.appendChild(enterBtn);
+            row.appendChild(openBtn);
+            listEl.appendChild(row);
+          }
+        }
+      } catch (err) {
+        if (listEl) listEl.innerHTML = '';
+        if (errEl) { errEl.textContent = String(err); errEl.classList.remove('hidden'); }
+      }
+    }
+
+    function browseDiskUp() {
+      if (state.browseDirMeta && state.browseDirMeta.parentDir) {
+        browseDiskDirectory(state.browseDirMeta.parentDir);
+      }
+    }
+
+    function browseDiskQuick(where) {
+      if (!state.browseDirMeta) { browseDiskDirectory(''); return; }
+      if (where === 'home' && state.browseDirMeta.homeDir) browseDiskDirectory(state.browseDirMeta.homeDir);
+      else if (where === 'workspace' && state.browseDirMeta.workspaceRoot) browseDiskDirectory(state.browseDirMeta.workspaceRoot);
+    }
+
+    function browseEnteredPath() {
+      const val = document.getElementById('disk-path-input').value.trim();
+      browseDiskDirectory(val);
+    }
+
+    async function openEnteredDiskPath() {
+      const errEl = document.getElementById('folder-open-error');
+      errEl.classList.add('hidden');
+      const target = document.getElementById('disk-path-input').value.trim();
+      if (!target) {
+        errEl.textContent = 'Enter a folder path on disk.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      try {
+        closeFolderModal();
+        await loadWorkspaceTree(target);
+        await runWorkspaceReview();
+      } catch (err) {
+        document.getElementById('folder-modal').classList.remove('hidden');
+        errEl.textContent = String(err);
+        errEl.classList.remove('hidden');
+      }
+    }
+
+    document.getElementById('disk-path-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        browseEnteredPath();
+      }
+    });
+
     async function openFolderModal(initialTab = 'open') {
       const errEl = document.getElementById('folder-modal-error');
+      const openErrEl = document.getElementById('folder-open-error');
       errEl.classList.add('hidden');
+      if (openErrEl) openErrEl.classList.add('hidden');
       document.getElementById('folder-modal').classList.remove('hidden');
       setFolderModalTab(initialTab);
       const listEl = document.getElementById('workspace-folders-list');
       listEl.innerHTML = '<div class="px-3 py-2 text-xs text-sub">Loading folders...</div>';
       try {
-        const res = await fetch('/api/workspace/folders');
-        const data = await readJsonSafe(res);
+        const [wsRes, browseRes] = await Promise.all([
+          fetch('/api/workspace/folders'),
+          fetch('/api/fs/browse' + (state.rootName && state.rootName.includes('/') ? ('?dir=' + encodeURIComponent(state.rootName)) : ''))
+        ]);
+        const wsData = await readJsonSafe(wsRes);
+        const browseData = await readJsonSafe(browseRes);
         listEl.innerHTML = '';
 
-        for (const folder of data.folders || []) {
+        const items = [];
+        const seenKeys = new Set();
+        for (const r of (browseData.recentFolders || [])) {
+          if (!seenKeys.has(r.key)) {
+            seenKeys.add(r.key);
+            items.push({ key: r.key, label: r.name, sub: r.fullPath, tag: 'Recent' });
+          }
+        }
+        for (const folder of (wsData.folders || [])) {
+          if (!seenKeys.has(folder)) {
+            seenKeys.add(folder);
+            items.push({ key: folder, label: folder, sub: 'Workspace project', tag: '' });
+          }
+        }
+
+        for (const item of items) {
           const btn = document.createElement('button');
-          const active = state.mode === 'workspace' && state.rootName === folder;
-          btn.className = 'w-full px-3 py-2 text-left flex items-center justify-between hover-item transition-colors ' + (active ? 'bg-active-item text-main' : 'text-sub');
-          btn.innerHTML = \`<span class="font-mono">\${escapeHtml(folder)}</span><span class="text-[11px]">\${active ? 'Active' : 'Open'}</span>\`;
+          const active = state.mode === 'workspace' && state.rootName === item.key;
+          btn.className = 'w-full px-3 py-2 text-left flex items-center justify-between gap-2 hover-item transition-colors ' + (active ? 'bg-active-item text-main' : 'text-sub');
+          btn.innerHTML = \`
+            <div class="min-w-0">
+              <div class="font-mono truncate text-main">\${escapeHtml(item.label)}</div>
+              <div class="text-[10px] font-mono text-muted-ink truncate">\${escapeHtml(item.sub)}</div>
+            </div>
+            <span class="text-[11px] shrink-0">\${active ? 'Active' : (item.tag || 'Open')}</span>
+          \`;
           btn.onclick = async () => {
             closeFolderModal();
-            await loadWorkspaceTree(folder);
+            await loadWorkspaceTree(item.key);
             await runWorkspaceReview();
           };
           listEl.appendChild(btn);
         }
+
+        if (browseRes.ok) {
+          state.browseDirMeta = browseData;
+          const pathInput = document.getElementById('disk-path-input');
+          if (pathInput && browseData.currentDir) pathInput.value = browseData.currentDir;
+          const upBtn = document.getElementById('browse-up-btn');
+          if (upBtn) upBtn.disabled = !browseData.parentDir;
+          const diskEl = document.getElementById('disk-folders-list');
+          diskEl.innerHTML = '';
+          const folders = browseData.folders || [];
+          if (folders.length === 0) {
+            diskEl.innerHTML = '<div class="px-3 py-2 text-xs text-muted-ink">No subdirectories here. Click Open Folder above to open this directory.</div>';
+          } else {
+            for (const item of folders) {
+              const row = document.createElement('div');
+              row.className = 'px-3 py-1.5 flex items-center justify-between gap-2 hover-item transition-colors';
+              const enterBtn = document.createElement('button');
+              enterBtn.className = 'flex items-center gap-2 text-left font-mono text-xs text-main truncate flex-1 min-w-0';
+              enterBtn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" class="shrink-0 text-sub"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span class="truncate">' + escapeHtml(item.name) + '</span>';
+              enterBtn.onclick = () => browseDiskDirectory(item.path);
+              const openBtn = document.createElement('button');
+              openBtn.className = 'btn-secondary px-2 py-0.5 text-[11px] rounded shrink-0';
+              openBtn.textContent = 'Open';
+              openBtn.onclick = async () => {
+                closeFolderModal();
+                await loadWorkspaceTree(item.key);
+                await runWorkspaceReview();
+              };
+              row.appendChild(enterBtn);
+              row.appendChild(openBtn);
+              diskEl.appendChild(row);
+            }
+          }
+        }
       } catch (err) {
         listEl.innerHTML = '';
-        errEl.textContent = String(err);
-        errEl.classList.remove('hidden');
+        if (openErrEl) {
+          openErrEl.textContent = String(err);
+          openErrEl.classList.remove('hidden');
+        }
       }
     }
 
@@ -4926,7 +5333,7 @@ export function renderHtmlDashboard(
     }
 
     async function createAndOpenWorkspaceFolder() {
-      const errEl = document.getElementById('folder-modal-error');
+      const errEl = document.getElementById('folder-open-error') || document.getElementById('folder-modal-error');
       errEl.classList.add('hidden');
       const input = document.getElementById('new-workspace-folder-input');
       const name = input.value.trim();
@@ -4996,6 +5403,7 @@ export function renderHtmlDashboard(
           const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
           state.mode = 'local';
           state.rootName = dirHandle.name || 'local-folder';
+          state.displayRootName = state.rootName;
           state.localRootHandle = dirHandle;
           state.localHandles.clear();
           state.localFiles.clear();
@@ -5034,6 +5442,7 @@ export function renderHtmlDashboard(
 
       const firstRel = fileList[0].webkitRelativePath || fileList[0].name;
       state.rootName = firstRel.includes('/') ? firstRel.split('/')[0] : 'local-folder';
+      state.displayRootName = state.rootName;
       for (const file of fileList) {
         if (file.size > 500 * 1024) continue;
         const fullRel = file.webkitRelativePath || file.name;
@@ -5047,6 +5456,7 @@ export function renderHtmlDashboard(
 
     async function finalizeLocalFolderLoad() {
       closeFolderModal();
+      resetReportForPendingReview(state.rootName);
       for (const tab of state.openTabs) if (tab.model) tab.model.dispose();
       state.openTabs = [];
       state.activeFile = null;
@@ -5063,6 +5473,97 @@ export function renderHtmlDashboard(
       else renderEditorView();
       if (state.inspectorTab === 'preview') renderLivePreview();
       await runWorkspaceReview();
+    }
+
+    function isPwaStandalone() {
+      return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+    }
+
+    function updateInstallAppButton() {
+      const btn = document.getElementById('pwa-install-btn');
+      if (!btn) return;
+      if (isPwaStandalone()) {
+        btn.classList.add('hidden');
+        return;
+      }
+      btn.classList.remove('hidden');
+      btn.textContent = state.deferredInstallPrompt ? 'Install App' : 'Get App';
+    }
+
+    async function triggerPwaInstall() {
+      if (state.deferredInstallPrompt) {
+        const promptEvt = state.deferredInstallPrompt;
+        state.deferredInstallPrompt = null;
+        promptEvt.prompt();
+        try {
+          const choice = await promptEvt.userChoice;
+          logOutput('App install prompt: ' + (choice && choice.outcome ? choice.outcome : 'closed'));
+        } catch {}
+        updateInstallAppButton();
+        return;
+      }
+      const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      const inIframe = window.self !== window.top;
+      const guideEl = document.getElementById('install-guide-text');
+      const urlEl = document.getElementById('install-app-url');
+      if (urlEl) urlEl.textContent = window.location.origin;
+      if (guideEl) {
+        if (isIos) {
+          guideEl.textContent = 'On iOS Safari: tap the Share button at the bottom of Safari and choose "Add to Home Screen" to install Veriq as a standalone app.';
+        } else if (inIframe) {
+          guideEl.textContent = 'You are viewing Veriq inside an embedded preview frame. Open ' + window.location.origin + ' (or http://localhost:3000 when running locally) directly in Chrome or Edge, then click the Install icon in the browser address bar to install Veriq as a desktop window.';
+        } else {
+          guideEl.textContent = 'In Chrome or Edge: click the Install App icon on the right side of your address bar (or browser menu -> Cast, save, and share -> Install page as app) to run Veriq in its own desktop window.';
+        }
+      }
+      document.getElementById('install-app-modal').classList.remove('hidden');
+    }
+
+    function closeInstallAppModal() {
+      document.getElementById('install-app-modal').classList.add('hidden');
+    }
+
+    async function copyInstallUrl() {
+      const btn = document.getElementById('copy-install-url-btn');
+      try {
+        await navigator.clipboard.writeText(window.location.origin);
+        if (btn) { btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = 'Copy App URL'; }, 1500); }
+      } catch {}
+    }
+
+    async function copyDesktopLaunchCmd() {
+      const btn = document.getElementById('copy-desktop-cmd-btn');
+      const cmd = 'google-chrome --app=' + window.location.origin;
+      try {
+        await navigator.clipboard.writeText(cmd);
+        if (btn) { btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = 'Copy Chrome App Command'; }, 1500); }
+      } catch {}
+    }
+
+    function updateOfflineBanner() {
+      const banner = document.getElementById('offline-banner');
+      if (banner) banner.classList.toggle('hidden', navigator.onLine !== false);
+    }
+
+    function initPwaLifecycle() {
+      updateInstallAppButton();
+      updateOfflineBanner();
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        state.deferredInstallPrompt = e;
+        updateInstallAppButton();
+      });
+      window.addEventListener('appinstalled', () => {
+        state.deferredInstallPrompt = null;
+        updateInstallAppButton();
+        closeInstallAppModal();
+        logOutput('Veriq installed as standalone app.');
+      });
+      window.addEventListener('online', updateOfflineBanner);
+      window.addEventListener('offline', updateOfflineBanner);
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+      }
     }
 
     function downloadMarkdownReport() {
@@ -5115,6 +5616,7 @@ export function renderHtmlDashboard(
         if (!document.getElementById('settings-modal').classList.contains('hidden')) closeSettingsModal();
         if (!document.getElementById('palette-modal').classList.contains('hidden')) closePalette();
         if (!document.getElementById('folder-modal').classList.contains('hidden')) closeFolderModal();
+        if (!document.getElementById('install-app-modal').classList.contains('hidden')) closeInstallAppModal();
         if (!document.getElementById('ext-md-modal').classList.contains('hidden')) closeExtMdModal();
         if (!document.getElementById('delete-modal').classList.contains('hidden')) closeDeleteModal();
         return;
@@ -5142,10 +5644,11 @@ export function renderHtmlDashboard(
       applyUiTheme();
       applyLivePreviewSetting();
       initResizers();
+      initPwaLifecycle();
       try {
-        const savedModelId = localStorage.getItem('veriq.selectedModelId');
-        if (savedModelId && state.models.some(m => m.id === savedModelId)) {
-          state.selectedModelId = savedModelId;
+        const preferred = INITIAL_SESSION.selectedModelId || localStorage.getItem('veriq.selectedModelId');
+        if (preferred && state.models.some(m => m.id === preferred)) {
+          state.selectedModelId = preferred;
         }
       } catch {}
       renderModelSelect();
@@ -5171,14 +5674,31 @@ export function renderHtmlDashboard(
       await initMonaco();
       applyEditorPrefs();
       scheduleLiveReviewTimer();
+      const bootRoot = (INITIAL_SESSION && INITIAL_SESSION.activeRoot) ? INITIAL_SESSION.activeRoot : 'demo_repo';
+      const bootTabs = (INITIAL_SESSION && Array.isArray(INITIAL_SESSION.openTabs)) ? INITIAL_SESSION.openTabs : [];
+      const bootActiveFile = (INITIAL_SESSION && INITIAL_SESSION.activeFile) ? INITIAL_SESSION.activeFile : null;
+      let loadRes = { hasCachedReport: true };
       try {
-        await loadWorkspaceTree('demo_repo', true);
+        loadRes = await loadWorkspaceTree(bootRoot, bootTabs.length === 0, {
+          preserveReport: true,
+          skipActivate: true,
+          restoreTabs: bootTabs,
+          restoreActiveFile: bootActiveFile,
+        });
       } catch (err) {
-        logOutput('Failed to load demo_repo: ' + String(err));
+        logOutput('Failed to load ' + bootRoot + ': ' + String(err));
+        if (bootRoot !== 'demo_repo') {
+          try {
+            loadRes = await loadWorkspaceTree('demo_repo', true);
+          } catch {}
+        }
       }
       syncMonacoMarkers();
       renderFindings();
       renderSummary();
+      if (!loadRes.hasCachedReport) {
+        await runWorkspaceReview();
+      }
       if (state.inspectorTab === 'preview') renderLivePreview();
       logOutput('Workbench ready');
     })();

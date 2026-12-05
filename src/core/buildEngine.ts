@@ -900,11 +900,11 @@ export async function runProjectTarget(
   }
 
   if (target.kind === "custom" && target.command) {
-    return runWorkspaceTerminalCommand(projectDir, target.command, toolchain);
+    return runWorkspaceTerminalCommand(projectDir, target.command, toolchain, undefined, envVars);
   }
 
   // Compile first if needed for C/C++/CMake targets
-  const buildRes = await buildProjectTarget(projectDir, target.id, toolchain);
+  const buildRes = await buildProjectTarget(projectDir, target.id, toolchain, envVars);
   if (!buildRes.ok || !buildRes.binaryPath) {
     return buildRes;
   }
@@ -1006,15 +1006,28 @@ export async function runWorkspaceTerminalCommand(
   if (trimmed.startsWith("cmake") && !(await hasBinaryOnPath(toolchain.cmakeBin, currentCwd, env))) {
     const targets = loadProjectTargets(projectDir);
     const targetId = targets[0]?.id || "app";
-    const built = await buildProjectTarget(projectDir, targetId, toolchain);
+    const built = await buildProjectTarget(projectDir, targetId, toolchain, envVars);
     return { ...built, ...meta };
   }
 
-  // Execute directly via device shell (bash/sh) with persistent PWD tracking
+  // Execute directly via device shell (bash/zsh/sh/fish) with persistent PWD tracking
   const marker = `__VERIQ_PWD_${Date.now()}__`;
-  const shellScript = `${trimmed}\n__veriq_ec=$?\nprintf "\\n${marker}%s\\n" "$PWD" >&2\nexit $__veriq_ec`;
+  const shellName = path.basename(meta.shell).toLowerCase();
+  const shellArgs =
+    shellName === "fish"
+      ? ["-c", `${trimmed}\nset __veriq_ec $status\nprintf "\\n${marker}%s\\n" "$PWD" >&2\nexit $__veriq_ec`]
+      : [
+          "-c",
+          `${trimmed}\n__veriq_ec=$?\nprintf "\\n${marker}%s\\n" "$PWD" >&2\nexit $__veriq_ec`,
+        ];
 
-  const res = await spawnSafe(meta.shell, ["-c", shellScript], currentCwd, env, 30000);
+  const execShell = ["bash", "sh", "zsh", "dash", "ash", "ksh", "mksh", "fish"].includes(shellName)
+    ? meta.shell
+    : fs.existsSync("/bin/bash")
+    ? "/bin/bash"
+    : "/bin/sh";
+
+  const res = await spawnSafe(execShell, shellArgs, currentCwd, env, 30000);
   let cleanStderr = res.stderr;
   const pwdMatch = cleanStderr.match(new RegExp(`\\n?${marker}([^\\n]+)\\n?$`));
   if (pwdMatch && pwdMatch[1]) {
