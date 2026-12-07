@@ -88,6 +88,18 @@ const DEFAULT_MODELS: ModelProfile[] = [
     builtIn: true,
   },
   {
+    id: "nvidia-nim",
+    name: "NVIDIA NIM (Open API)",
+    role: "Cloud Reasoning & Code Agent",
+    providerType: "openai-compatible",
+    modelId: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    baseUrl: "https://integrate.api.nvidia.com/v1",
+    envKeyVar: "NVIDIA_API_KEY",
+    temperature: 0.1,
+    systemInstructions: "",
+    builtIn: true,
+  },
+  {
     id: "local-openai-compat",
     name: "Local OpenAI-Compatible (LM Studio / vLLM)",
     role: "Local Endpoint Agent",
@@ -105,7 +117,7 @@ export class ModelRegistry {
   private readonly storeFile: string;
   private models: Map<string, ModelProfile> = new Map();
 
-  constructor(cacheDir: string = ".veriq_cache") {
+  constructor(cacheDir: string = process.env.VERIQ_CACHE_DIR || ".veriq_cache") {
     this.storeFile = path.resolve(cacheDir, "models.json");
     for (const m of DEFAULT_MODELS) {
       this.models.set(m.id, { ...m });
@@ -126,7 +138,16 @@ export class ModelRegistry {
             if (typeof item.role === "string" && item.role.trim()) existing.role = item.role.trim();
             if (typeof item.envKeyVar === "string") existing.envKeyVar = item.envKeyVar.trim() || undefined;
             if (typeof item.baseUrl === "string") existing.baseUrl = item.baseUrl.trim() || undefined;
-            if (typeof item.modelId === "string" && item.modelId.trim()) existing.modelId = item.modelId.trim();
+            if (typeof item.modelId === "string" && item.modelId.trim()) {
+              const savedId = item.modelId.trim();
+              const isLegacyNvidia =
+                existing.id === "nvidia-nim" &&
+                (savedId === "qwen/qwen2.5-coder-32b-instruct" ||
+                  savedId === "nvidia/llama-3.1-nemotron-70b-instruct");
+              existing.modelId = isLegacyNvidia
+                ? "nvidia/nemotron-3.5-super-vl-120b-a12b"
+                : savedId;
+            }
           } else if (item.providerType && item.modelId) {
             this.models.set(item.id, item);
           }
@@ -282,6 +303,7 @@ export class ModelRegistry {
       "GEMINI_API_KEY",
       "ANTHROPIC_API_KEY",
       "OPENAI_API_KEY",
+      "NVIDIA_API_KEY",
       "LOCAL_API_KEY",
     ]);
     for (const m of this.models.values()) {

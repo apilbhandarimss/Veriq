@@ -28,15 +28,113 @@ import {
   runWorkspaceTerminalCommand,
   saveProjectTargets,
   scaffoldProject,
+  setTerminalSessionShell,
 } from "./core/buildEngine.js";
+import {
+  getGitDiff,
+  getGitStatus,
+  gitCommit,
+  gitDiscardFile,
+  gitInitRepo,
+  gitPullRepo,
+  gitPushRepo,
+  gitStageFile,
+  gitUnstageFile,
+} from "./core/gitEngine.js";
 import { buildProjectDescriptionMarkdown } from "./core/descriptionGenerator.js";
 import { GeminiProvider, getProvider, getProviderFromProfile } from "./providers/index.js";
 import { MarkdownReporter } from "./reporters/markdown.js";
 import { renderHtmlDashboard } from "./web/dashboard.js";
 
-const PORT = 3000;
-const HOST = "0.0.0.0";
+const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || "0.0.0.0";
 const WORKSPACE_ROOT = process.cwd();
+
+const SYSTEM_MANAGED_ENV_KEYS = new Set([
+  "PATH",
+  "HOME",
+  "USERPROFILE",
+  "SHELL",
+  "HOST",
+  "PORT",
+  "NODE_OPTIONS",
+  "ELECTRON_RUN_AS_NODE",
+  "VERIQ_CACHE_DIR",
+  "VERIQ_DEFAULT_WORKSPACE",
+  "VERIQ_ENV_FILE_PATH",
+]);
+const desktopLoadedEnvKeys = new Set<string>();
+const settingsLoadedEnvKeys = new Set<string>();
+
+function syncDesktopEnvFile(): void {
+  const candidates = [
+    (process.env.VERIQ_ENV_FILE_PATH || "").trim(),
+    path.join(WORKSPACE_ROOT, ".env"),
+  ].filter(Boolean);
+  const envFile = candidates.find((p) => fs.existsSync(p));
+
+  const fileMap = new Map<string, string>();
+  if (envFile) {
+    try {
+      const raw = fs.readFileSync(envFile, "utf-8");
+      for (const rawLine of raw.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith("#")) continue;
+        const eq = line.indexOf("=");
+        if (eq <= 0) continue;
+        const k = line.slice(0, eq).trim();
+        let v = line.slice(eq + 1).trim();
+        if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+          v = v.slice(1, -1);
+        }
+        if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(k)) continue;
+        if (SYSTEM_MANAGED_ENV_KEYS.has(k.toUpperCase())) continue;
+        if (v) fileMap.set(k, v);
+      }
+    } catch {
+      // Ignore transient read errors while external editor writes
+    }
+  }
+
+  for (const prevKey of desktopLoadedEnvKeys) {
+    if (!fileMap.has(prevKey)) {
+      delete process.env[prevKey];
+      desktopLoadedEnvKeys.delete(prevKey);
+    }
+  }
+  for (const [k, v] of fileMap.entries()) {
+    if (!(k in process.env) || desktopLoadedEnvKeys.has(k)) {
+      process.env[k] = v;
+      desktopLoadedEnvKeys.add(k);
+    }
+  }
+
+  // Layer Workspace Settings -> Env Vars into process.env
+  const settingsMap = new Map<string, string>();
+  try {
+    for (const entry of settingsStore.get().envVars || []) {
+      const k = String(entry.key || "").trim();
+      const v = String(entry.value || "");
+      if (!k || SYSTEM_MANAGED_ENV_KEYS.has(k.toUpperCase())) continue;
+      if (v) settingsMap.set(k, v);
+    }
+  } catch {
+    // Ignore settings read errors
+  }
+
+  for (const prevKey of settingsLoadedEnvKeys) {
+    if (!settingsMap.has(prevKey)) {
+      delete process.env[prevKey];
+      settingsLoadedEnvKeys.delete(prevKey);
+    }
+  }
+  for (const [k, v] of settingsMap.entries()) {
+    if (!(k in process.env) || settingsLoadedEnvKeys.has(k)) {
+      process.env[k] = v;
+      settingsLoadedEnvKeys.add(k);
+    }
+  }
+}
 
 const PROTECTED_ROOTS = new Set(["src", "node_modules", "dist", ".git", ".veriq_cache"]);
 const PROTECTED_FILES = new Set(["package.json", "package-lock.json", "tsconfig.json", ".env", ".env.example"]);
@@ -58,6 +156,11 @@ app.use(
   "/monaco/vs",
   express.static(path.join(WORKSPACE_ROOT, "node_modules", "monaco-editor", "min", "vs"))
 );
+
+// Serve compiled Tailwind CSS locally for 100% offline / Electron support
+app.get("/veriq.css", (_req: Request, res: Response) => {
+  res.sendFile(path.join(WORKSPACE_ROOT, "public", "veriq.css"));
+});
 
 // PWA Web App Manifest, Service Worker & Icons
 app.get("/manifest.webmanifest", (_req: Request, res: Response) => {
@@ -181,6 +284,11 @@ function isBlockedSystemDirectory(fullPath: string): boolean {
 }
 
 function resolveWorkspaceFolder(requestedRoot?: string): { name: string; key: string; fullPath: string } {
+  const requestedTrimmed = (requestedRoot || "").trim();
+  const customDemoDir = (process.env.VERIQ_DEFAULT_WORKSPACE || "").trim();
+  if ((!requestedTrimmed || requestedTrimmed === "demo_repo") && customDemoDir && fs.existsSync(customDemoDir)) {
+    return { name: "demo_repo", key: "demo_repo", fullPath: path.resolve(customDemoDir) };
+  }
   const rawInput = expandHomePath(requestedRoot || "demo_repo");
   if (!rawInput || rawInput === ".") {
     throw new Error("Invalid folder path.");
@@ -731,6 +839,7 @@ app.put("/api/settings", (req: Request, res: Response) => {
       toolchain: body.toolchain,
       envVars: body.envVars,
     });
+    syncDesktopEnvFile();
     res.json(updated);
   } catch (err) {
     res.status(400).json({ error: getErrorMessage(err) });
@@ -798,9 +907,24 @@ app.get("/api/terminal/info", (req: Request, res: Response) => {
   }
 });
 
+app.post("/api/terminal/shell", (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as { root?: string; sessionId?: string; shell?: string };
+    const rootName = body.root || "demo_repo";
+    const { fullPath } = resolveWorkspaceFolder(rootName);
+    const sessionId = body.sessionId || rootName;
+    if (typeof body.shell === "string" && body.shell.trim()) {
+      setTerminalSessionShell(fullPath, sessionId, body.shell.trim());
+    }
+    res.json(getDeviceTerminalMeta(fullPath, sessionId));
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
 app.post("/api/terminal/exec", async (req: Request, res: Response) => {
   try {
-    const body = (req.body || {}) as { root?: string; command?: string; sessionId?: string };
+    const body = (req.body || {}) as { root?: string; command?: string; sessionId?: string; shell?: string };
     const rootName = body.root || "demo_repo";
     const { fullPath } = resolveWorkspaceFolder(rootName);
     const cfg = settingsStore.get();
@@ -809,9 +933,117 @@ app.post("/api/terminal/exec", async (req: Request, res: Response) => {
       String(body.command || ""),
       cfg.toolchain,
       body.sessionId || rootName,
-      cfg.envVars
+      cfg.envVars,
+      typeof body.shell === "string" && body.shell.trim() ? body.shell.trim() : undefined
     );
     res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+// Git Source Control APIs
+app.get("/api/git/status", async (req: Request, res: Response) => {
+  try {
+    const rootParam = typeof req.query.root === "string" ? req.query.root : "demo_repo";
+    const { fullPath } = resolveWorkspaceFolder(rootParam);
+    const status = await getGitStatus(fullPath);
+    res.json(status);
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+app.get("/api/git/diff", async (req: Request, res: Response) => {
+  try {
+    const rootParam = typeof req.query.root === "string" ? req.query.root : "demo_repo";
+    const fileParam = typeof req.query.path === "string" ? req.query.path : "";
+    const staged = req.query.staged === "1" || req.query.staged === "true";
+    const { fullPath } = resolveWorkspaceFolder(rootParam);
+    const result = await getGitDiff(fullPath, fileParam, staged);
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+app.post("/api/git/stage", async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as { root?: string; path?: string };
+    const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
+    await gitStageFile(fullPath, body.path);
+    res.json(await getGitStatus(fullPath));
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+app.post("/api/git/unstage", async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as { root?: string; path?: string };
+    const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
+    await gitUnstageFile(fullPath, body.path);
+    res.json(await getGitStatus(fullPath));
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+app.post("/api/git/discard", async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as { root?: string; path?: string };
+    const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
+    if (!body.path) throw new Error("File path is required.");
+    await gitDiscardFile(fullPath, body.path);
+    res.json(await getGitStatus(fullPath));
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+app.post("/api/git/commit", async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as { root?: string; message?: string };
+    const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
+    const result = await gitCommit(fullPath, String(body.message || ""));
+    const status = await getGitStatus(fullPath);
+    res.json({ ...status, output: result.output });
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+app.post("/api/git/init", async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as { root?: string };
+    const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
+    const result = await gitInitRepo(fullPath);
+    const status = await getGitStatus(fullPath);
+    res.json({ ...status, output: result.output });
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+app.post("/api/git/pull", async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as { root?: string };
+    const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
+    const result = await gitPullRepo(fullPath);
+    const status = await getGitStatus(fullPath);
+    res.json({ ...status, output: result.output });
+  } catch (err) {
+    res.status(400).json({ error: getErrorMessage(err) });
+  }
+});
+
+app.post("/api/git/push", async (req: Request, res: Response) => {
+  try {
+    const body = (req.body || {}) as { root?: string };
+    const { fullPath } = resolveWorkspaceFolder(body.root || "demo_repo");
+    const result = await gitPushRepo(fullPath);
+    const status = await getGitStatus(fullPath);
+    res.json({ ...status, output: result.output });
   } catch (err) {
     res.status(400).json({ error: getErrorMessage(err) });
   }
@@ -1014,6 +1246,7 @@ app.delete("/api/fs/entry", (req: Request, res: Response) => {
 
 // Model Registry APIs (secrets read server-side from process.env only)
 app.get("/api/models", (_req: Request, res: Response) => {
+  syncDesktopEnvFile();
   res.json({
     models: modelRegistry.list(),
     envStatus: modelRegistry.getEnvStatus(),
@@ -1214,6 +1447,64 @@ app.get("/api/models/discover-local", async (req: Request, res: Response) => {
   });
 });
 
+app.get("/api/models/nvidia-catalog", async (_req: Request, res: Response) => {
+  syncDesktopEnvFile();
+  const fallback = [
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "nvidia/nemotron-3-ultra-550b-a55b",
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+    "nvidia/nemotron-3.5-bolt-e4b",
+    "mistralai/mistral-large-4-1t-a52b",
+    "moonshotai/kimi-k3.1-pro",
+    "z-ai/glm-5.3-flash",
+    "minimaxai/minimax-m3.1-flash",
+    "bigcode/starcoder2-15b",
+    "google/gemma-3-12b-it",
+    "qwen/qwen3-coder-480b-a35b-instruct",
+    "deepseek-ai/deepseek-v4-flash",
+  ];
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  try {
+    const headers: Record<string, string> = {};
+    if (process.env.NVIDIA_API_KEY) {
+      headers.Authorization = `Bearer ${process.env.NVIDIA_API_KEY}`;
+    }
+    const resp = await fetch("https://integrate.api.nvidia.com/v1/models", {
+      headers,
+      signal: controller.signal,
+    });
+    if (!resp.ok) {
+      res.json({ ok: false, source: "fallback", models: fallback });
+      return;
+    }
+    const data = (await resp.json()) as { data?: Array<{ id?: string }> };
+    const excludePattern = /(embed|safety|guard|clip|detector|translate|pii|cosmos|ising|rerank|bge-|nvclip)/i;
+    const liveIds = (data.data || [])
+      .map((m) => String(m.id || "").trim())
+      .filter((id) => id.length > 0 && !excludePattern.test(id));
+    const priority = (id: string): number => {
+      if (/coder|starcoder|nemotron-3\.5-super|nemotron-3-ultra|deepseek|qwen3|mistral-large|kimi/i.test(id)) return 0;
+      if (/nemotron/i.test(id)) return 1;
+      return 2;
+    };
+    liveIds.sort((a, b) => priority(a) - priority(b) || a.localeCompare(b));
+    const merged = Array.from(new Set([...liveIds, ...fallback]));
+    res.json({
+      ok: true,
+      source: "live",
+      liveCount: liveIds.length,
+      models: merged,
+    });
+  } catch {
+    res.json({ ok: false, source: "fallback", models: fallback });
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
 app.post("/api/models/use-local", (req: Request, res: Response) => {
   try {
     const body = (req.body || {}) as {
@@ -1244,6 +1535,7 @@ app.post("/api/models/use-local", (req: Request, res: Response) => {
 });
 
 app.post("/api/models/:id/test", async (req: Request, res: Response) => {
+  syncDesktopEnvFile();
   const profile = modelRegistry.get(String(req.params.id || ""));
   if (!profile) {
     res.status(404).json({ ok: false, message: "Model profile not found." });
@@ -1392,10 +1684,11 @@ app.post("/api/models/:id/test", async (req: Request, res: Response) => {
   const token = profile.envKeyVar ? process.env[profile.envKeyVar] : undefined;
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  if (base.includes("api.openai.com") && !token) {
+  if ((base.includes("api.openai.com") || base.includes("integrate.api.nvidia.com")) && !token) {
+    const fallbackVar = base.includes("integrate.api.nvidia.com") ? "NVIDIA_API_KEY" : "OPENAI_API_KEY";
     res.json({
       ok: false,
-      message: `${profile.envKeyVar || "OPENAI_API_KEY"} is not set in server environment.`,
+      message: `${profile.envKeyVar || fallbackVar} is not set in server environment.`,
     });
     return;
   }
@@ -1853,6 +2146,7 @@ app.get("/api/report.md", async (req: Request, res: Response) => {
 });
 
 app.post("/api/review", async (req: Request, res: Response) => {
+  syncDesktopEnvFile();
   try {
     const body = (req.body || {}) as {
       path?: string;
@@ -1894,6 +2188,7 @@ app.post("/api/review", async (req: Request, res: Response) => {
 });
 
 app.post("/api/review/file", async (req: Request, res: Response) => {
+  syncDesktopEnvFile();
   try {
     const body = (req.body || {}) as {
       root?: string;
@@ -1966,6 +2261,7 @@ const FIX_JSON_SCHEMA: Record<string, unknown> = {
 };
 
 app.post("/api/review/fix", async (req: Request, res: Response) => {
+  syncDesktopEnvFile();
   try {
     const body = (req.body || {}) as {
       root?: string;
@@ -2184,6 +2480,7 @@ app.post("/api/project/description", async (req: Request, res: Response) => {
 
 app.get("/", async (_req: Request, res: Response) => {
   try {
+    syncDesktopEnvFile();
     const active = resolveActiveSessionRoot();
     const report = await getOrStartInitialReport();
     const pub = sessionStore.getPublicState();
@@ -2226,8 +2523,12 @@ app.use((err: unknown, req: Request, res: Response, next: express.NextFunction) 
   res.status(500).send(`Server error: ${msg}`);
 });
 
-app.listen(PORT, HOST, () => {
-  console.log(`[Veriq IDE] Serving workspace editor at http://${HOST}:${PORT}`);
+syncDesktopEnvFile();
+
+const server = app.listen(PORT, HOST, () => {
+  const addr = server.address();
+  const actualPort = addr && typeof addr === "object" ? addr.port : PORT;
+  console.log(`[Veriq IDE] Serving workspace editor at http://${HOST}:${actualPort}`);
   void getOrStartInitialReport().catch((err) => {
     console.warn(`[Veriq] Initial demo_repo scan deferred: ${String(err)}`);
   });

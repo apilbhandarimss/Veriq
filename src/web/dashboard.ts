@@ -70,11 +70,7 @@ export function renderHtmlDashboard(
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="/icon.svg">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>tailwind.config = { darkMode: 'class' };</script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/veriq.css">
   <link rel="stylesheet" href="/monaco/vs/editor/editor.main.css">
   <style>
     :root {
@@ -190,35 +186,123 @@ export function renderHtmlDashboard(
 </head>
 <body class="h-screen flex flex-col overflow-hidden select-none">
 
-  <!-- Minimal Top Workbench Bar -->
-  <header class="h-11 shrink-0 border-b border-hairline bg-panel px-4 flex items-center justify-between gap-4">
-    <div class="flex items-center gap-2.5 min-w-0">
-      <span class="text-sm font-semibold tracking-tight text-main whitespace-nowrap shrink-0">Veriq</span>
-      <span class="text-muted-ink shrink-0" aria-hidden="true">/</span>
-      <button onclick="openFolderModal()" id="breadcrumb-folder" class="text-xs font-mono text-sub hover:text-main transition-colors truncate whitespace-nowrap" title="Open project or disk folder">
+  <!-- Top Workbench & VS Code Menu Bar -->
+  <header class="h-11 shrink-0 border-b border-hairline bg-panel px-2.5 flex items-center justify-between gap-2 relative z-30 flex-nowrap">
+    <div class="flex items-center gap-1.5 min-w-0 flex-nowrap">
+      <div class="flex items-center gap-1.5 shrink-0" title="Veriq IDE">
+        <svg width="22" height="22" viewBox="0 0 512 512" aria-hidden="true" class="shrink-0 rounded">
+          <rect width="512" height="512" rx="96" fill="#131519"/>
+          <rect x="44" y="44" width="424" height="424" rx="72" fill="#1f222a" stroke="#2e3340" stroke-width="10"/>
+          <path d="M137 188 L192 315 L248 188" fill="none" stroke="#e8eaef" stroke-width="38" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="311" cy="269" r="46" fill="none" stroke="#e8eaef" stroke-width="38"/>
+          <line x1="357" y1="226" x2="357" y2="366" stroke="#e8eaef" stroke-width="38" stroke-linecap="round"/>
+          <circle cx="379" cy="180" r="20" fill="#4ade80"/>
+        </svg>
+        <span class="hidden sm:inline text-sm font-semibold tracking-tight text-main whitespace-nowrap">Veriq</span>
+      </div>
+
+      <!-- VS Code Menu Bar -->
+      <div id="vscode-menubar" class="flex items-center gap-0.5 text-xs text-sub relative shrink-0 flex-nowrap">
+        <div class="relative vmenu-wrap">
+          <button type="button" onclick="toggleTopMenu('file', event)" class="px-1.5 py-1 rounded hover-item hover:text-main transition-colors whitespace-nowrap">File</button>
+          <div id="vmenu-file" class="hidden vmenu-pop absolute left-0 top-full mt-1 w-56 bg-elevated border border-hairline rounded shadow-xl py-1 z-50 text-xs">
+            <button onclick="closeAllTopMenus(); promptInlineCreate('file')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>New File...</span><span class="text-[10px] font-mono text-sub">Ctrl+N</span></button>
+            <button onclick="closeAllTopMenus(); promptInlineCreate('folder')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>New Folder...</span></button>
+            <button onclick="closeAllTopMenus(); openFolderModal('open')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Open Folder / Project...</span><span class="text-[10px] font-mono text-sub">Ctrl+O</span></button>
+            <button onclick="closeAllTopMenus(); openFolderModal('scaffold')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>New Project Template...</span></button>
+            <div class="my-1 border-t border-hairline"></div>
+            <button onclick="closeAllTopMenus(); saveActiveFile()" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Save</span><span class="text-[10px] font-mono text-sub">Ctrl+S</span></button>
+            <button onclick="closeAllTopMenus(); if (state.activeFile) closeTab(state.activeFile)" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Close Active Tab</span><span class="text-[10px] font-mono text-sub">Ctrl+W</span></button>
+            <div class="my-1 border-t border-hairline"></div>
+            <button onclick="closeAllTopMenus(); openSettingsModal('general')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Settings...</span><span class="text-[10px] font-mono text-sub">Ctrl+,</span></button>
+          </div>
+        </div>
+        <div class="relative vmenu-wrap">
+          <button type="button" onclick="toggleTopMenu('edit', event)" class="px-1.5 py-1 rounded hover-item hover:text-main transition-colors whitespace-nowrap">Edit</button>
+          <div id="vmenu-edit" class="hidden vmenu-pop absolute left-0 top-full mt-1 w-56 bg-elevated border border-hairline rounded shadow-xl py-1 z-50 text-xs">
+            <button onclick="closeAllTopMenus(); runEditorCommand('undo')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Undo</span><span class="text-[10px] font-mono text-sub">Ctrl+Z</span></button>
+            <button onclick="closeAllTopMenus(); runEditorCommand('redo')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Redo</span><span class="text-[10px] font-mono text-sub">Ctrl+Y</span></button>
+            <div class="my-1 border-t border-hairline"></div>
+            <button onclick="closeAllTopMenus(); runEditorCommand('actions.find')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Find</span><span class="text-[10px] font-mono text-sub">Ctrl+F</span></button>
+            <button onclick="closeAllTopMenus(); runEditorCommand('editor.action.startFindReplaceAction')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Replace</span><span class="text-[10px] font-mono text-sub">Ctrl+H</span></button>
+            <button onclick="closeAllTopMenus(); setSidebarView('search')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Find in Files</span></button>
+            <div class="my-1 border-t border-hairline"></div>
+            <button onclick="closeAllTopMenus(); runEditorCommand('editor.action.commentLine')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Toggle Line Comment</span><span class="text-[10px] font-mono text-sub">Ctrl+/</span></button>
+            <button onclick="closeAllTopMenus(); formatActiveFile()" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Format Document</span></button>
+          </div>
+        </div>
+        <div class="relative vmenu-wrap">
+          <button type="button" onclick="toggleTopMenu('selection', event)" class="px-1.5 py-1 rounded hover-item hover:text-main transition-colors whitespace-nowrap">Selection</button>
+          <div id="vmenu-selection" class="hidden vmenu-pop absolute left-0 top-full mt-1 w-56 bg-elevated border border-hairline rounded shadow-xl py-1 z-50 text-xs">
+            <button onclick="closeAllTopMenus(); runEditorCommand('editor.action.selectAll')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Select All</span><span class="text-[10px] font-mono text-sub">Ctrl+A</span></button>
+            <button onclick="closeAllTopMenus(); runEditorCommand('editor.action.smartSelect.expand')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Expand Selection</span></button>
+            <button onclick="closeAllTopMenus(); runEditorCommand('editor.action.copyLinesDownAction')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Duplicate Line Down</span></button>
+            <button onclick="closeAllTopMenus(); runEditorCommand('editor.action.moveLinesUpAction')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Move Line Up</span><span class="text-[10px] font-mono text-sub">Alt+Up</span></button>
+            <button onclick="closeAllTopMenus(); runEditorCommand('editor.action.moveLinesDownAction')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Move Line Down</span><span class="text-[10px] font-mono text-sub">Alt+Down</span></button>
+          </div>
+        </div>
+        <div class="relative vmenu-wrap">
+          <button type="button" onclick="toggleTopMenu('view', event)" class="px-1.5 py-1 rounded hover-item hover:text-main transition-colors whitespace-nowrap">View</button>
+          <div id="vmenu-view" class="hidden vmenu-pop absolute left-0 top-full mt-1 w-60 bg-elevated border border-hairline rounded shadow-xl py-1 z-50 text-xs">
+            <button onclick="closeAllTopMenus(); openPalette(true)" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Command Palette...</span><span class="text-[10px] font-mono text-sub">Ctrl+Shift+P</span></button>
+            <div class="my-1 border-t border-hairline"></div>
+            <button onclick="closeAllTopMenus(); toggleSidebarPanel()" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Toggle Left Sidebar</span><span class="text-[10px] font-mono text-sub">Ctrl+B</span></button>
+            <button onclick="closeAllTopMenus(); toggleProblemsPanel()" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Toggle Review / Problems</span><span class="text-[10px] font-mono text-sub">Ctrl+Shift+M</span></button>
+            <button onclick="closeAllTopMenus(); executeShortcutAction('toggleTerminal')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Toggle Terminal Drawer</span><span class="text-[10px] font-mono text-sub">Ctrl+\`</span></button>
+            <div class="my-1 border-t border-hairline"></div>
+            <button onclick="closeAllTopMenus(); setSidebarView('explorer')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Explorer</span></button>
+            <button onclick="closeAllTopMenus(); setSidebarView('git')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Source Control (Git)</span><span class="text-[10px] font-mono text-sub">Ctrl+Shift+G</span></button>
+            <button onclick="closeAllTopMenus(); setSidebarView('extensions')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Extensions</span></button>
+            <div class="my-1 border-t border-hairline"></div>
+            <button onclick="closeAllTopMenus(); toggleWordWrapShortcut()" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Toggle Word Wrap</span><span class="text-[10px] font-mono text-sub">Alt+Z</span></button>
+            <button onclick="closeAllTopMenus(); setUiTheme(state.prefs.theme === 'dark' ? 'light' : 'dark')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Toggle Light / Dark Theme</span></button>
+          </div>
+        </div>
+        <div class="relative vmenu-wrap">
+          <button type="button" onclick="toggleTopMenu('go', event)" class="px-1.5 py-1 rounded hover-item hover:text-main transition-colors whitespace-nowrap">Go</button>
+          <div id="vmenu-go" class="hidden vmenu-pop absolute left-0 top-full mt-1 w-56 bg-elevated border border-hairline rounded shadow-xl py-1 z-50 text-xs">
+            <button onclick="closeAllTopMenus(); openPalette(false)" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Quick Open File...</span><span class="text-[10px] font-mono text-sub">Ctrl+P</span></button>
+            <button onclick="closeAllTopMenus(); runEditorCommand('editor.action.gotoLine')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Go to Line...</span><span class="text-[10px] font-mono text-sub">Ctrl+G</span></button>
+            <button onclick="closeAllTopMenus(); runEditorCommand('editor.action.quickOutline')" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Go to Symbol in Editor</span><span class="text-[10px] font-mono text-sub">Ctrl+Shift+O</span></button>
+          </div>
+        </div>
+        <div class="relative vmenu-wrap">
+          <button type="button" onclick="toggleTopMenu('run', event)" class="px-1.5 py-1 rounded hover-item hover:text-main transition-colors whitespace-nowrap">Run</button>
+          <div id="vmenu-run" class="hidden vmenu-pop absolute left-0 top-full mt-1 w-56 bg-elevated border border-hairline rounded shadow-xl py-1 z-50 text-xs">
+            <button onclick="closeAllTopMenus(); runActiveTarget()" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Run Active Target</span><span class="text-[10px] font-mono text-sub">F5</span></button>
+            <button onclick="closeAllTopMenus(); buildActiveTarget()" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Build Target (CMake)</span><span class="text-[10px] font-mono text-sub">Ctrl+Shift+B</span></button>
+            <div class="my-1 border-t border-hairline"></div>
+            <button onclick="closeAllTopMenus(); runWorkspaceReview()" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Run AI / Code Review</span><span class="text-[10px] font-mono text-sub">Ctrl+Shift+R</span></button>
+            <button onclick="closeAllTopMenus(); runLiveReviewNow()" class="w-full px-3 py-1.5 text-left flex justify-between items-center hover-item text-main"><span>Evaluate Current File</span></button>
+          </div>
+        </div>
+      </div>
+
+      <span class="text-muted-ink shrink-0 hidden 2xl:inline" aria-hidden="true">/</span>
+      <button onclick="openFolderModal()" id="breadcrumb-folder" class="hidden 2xl:inline text-xs font-mono text-sub hover:text-main transition-colors truncate whitespace-nowrap" title="Open project or disk folder">
         ${ssrDisplayRoot}
       </button>
       <span id="breadcrumb-sep" class="text-muted-ink shrink-0 hidden" aria-hidden="true">/</span>
       <span id="breadcrumb-file" class="text-xs font-mono text-main truncate hidden"></span>
     </div>
 
-    <div class="flex items-center gap-2 shrink-0">
-      <div class="hidden md:flex items-center gap-1 border border-hairline rounded bg-elevated px-1.5 py-0.5">
-        <select id="header-target-select" aria-label="Build Target" class="max-w-[140px] bg-transparent text-xs font-mono text-main outline-none py-1 pr-1"></select>
+    <div class="flex items-center gap-1.5 shrink-0 flex-nowrap">
+      <div class="hidden xl:flex items-center gap-1 border border-hairline rounded bg-elevated px-1.5 py-0.5">
+        <select id="header-target-select" aria-label="Build Target" class="max-w-[120px] bg-transparent text-xs font-mono text-main outline-none py-1 pr-1"></select>
         <button onclick="buildActiveTarget()" title="Build Target (Ctrl+Shift+B)" class="px-2 py-1 text-xs font-medium text-sub hover:text-main hover-item rounded whitespace-nowrap">Build</button>
         <button onclick="runActiveTarget()" title="Run Target (F5)" class="px-2 py-1 text-xs font-medium text-main hover-item rounded whitespace-nowrap">Run</button>
       </div>
-      <button onclick="openFolderModal()" class="btn-secondary px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0">
+      <button onclick="openFolderModal()" class="btn-secondary px-2 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0">
         Project
       </button>
-      <button onclick="makeProjectDescription()" id="make-desc-btn" class="btn-secondary px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0" title="Generate PROJECT_DESCRIPTION.md explaining how the reviewed project works, its architecture, and flaws">
-        Make a Description
+      <button onclick="makeProjectDescription()" id="make-desc-btn" class="hidden lg:inline-flex btn-secondary px-2 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0" title="Generate PROJECT_DESCRIPTION.md explaining how the reviewed project works, its architecture, and flaws">
+        Description
       </button>
-      <select id="model-select" aria-label="Active Agent" class="input-field max-w-[180px] px-2.5 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0"></select>
-      <button onclick="runWorkspaceReview()" id="run-review-btn" class="btn-primary px-3.5 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0">
+      <select id="model-select" aria-label="Active Agent" class="input-field max-w-[115px] md:max-w-[155px] px-2 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0"></select>
+      <button onclick="runWorkspaceReview()" id="run-review-btn" class="btn-primary px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0" title="Run Review (Ctrl+Shift+R)">
         Review
       </button>
-      <button onclick="triggerPwaInstall()" id="pwa-install-btn" class="btn-secondary px-2.5 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0" title="Install Veriq as a standalone desktop or web app">
+      <button onclick="triggerPwaInstall()" id="pwa-install-btn" class="hidden md:inline-flex btn-secondary px-2 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0" title="Install Veriq as a standalone desktop or web app">
         Install App
       </button>
     </div>
@@ -233,11 +317,15 @@ export function renderHtmlDashboard(
     <!-- Far-Left Activity Bar -->
     <nav class="w-11 shrink-0 border-r border-hairline bg-panel flex flex-col items-center justify-between py-2" aria-label="Activity Bar">
       <div class="flex flex-col items-center gap-1">
-        <button onclick="setSidebarView('explorer')" id="act-explorer" title="Explorer" class="w-8 h-8 flex items-center justify-center rounded text-main bg-active-item transition-colors">
+        <button onclick="setSidebarView('explorer')" id="act-explorer" title="Explorer (Ctrl+B)" class="w-8 h-8 flex items-center justify-center rounded text-main bg-active-item transition-colors">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
         </button>
         <button onclick="setSidebarView('search')" id="act-search" title="Search Files" class="w-8 h-8 flex items-center justify-center rounded text-sub hover-item transition-colors">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </button>
+        <button onclick="setSidebarView('git')" id="act-git" title="Source Control / Git (Ctrl+Shift+G)" class="relative w-8 h-8 flex items-center justify-center rounded text-sub hover-item transition-colors">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg>
+          <span id="git-badge" class="hidden absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full text-[9px] font-mono font-semibold flex items-center justify-center bg-[#4ade80] text-[#131519]">0</span>
         </button>
         <button onclick="setSidebarView('build')" id="act-build" title="CMake, Build & Run Targets" class="w-8 h-8 flex items-center justify-center rounded text-sub hover-item transition-colors">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polygon points="5 3 19 12 5 21 5 3"/></svg>
@@ -276,6 +364,7 @@ export function renderHtmlDashboard(
             <button onclick="refreshTree()" title="Refresh Explorer" aria-label="Refresh Explorer" class="p-1 text-sub hover:text-main hover-item rounded transition-colors">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
             </button>
+            <button onclick="toggleSidebarPanel(false)" title="Close Sidebar (Ctrl+B)" aria-label="Close Sidebar" class="px-1.5 py-0.5 text-xs text-sub hover:text-main hover-item rounded">×</button>
           </div>
         </div>
 
@@ -294,6 +383,7 @@ export function renderHtmlDashboard(
       <div id="sidebar-search" class="hidden flex-1 flex flex-col min-h-0">
         <div class="h-9 px-3 border-b border-hairline flex items-center justify-between shrink-0">
           <span class="text-xs font-semibold text-sub">Search</span>
+          <button onclick="toggleSidebarPanel(false)" title="Close Sidebar (Ctrl+B)" class="px-1.5 py-0.5 text-xs text-sub hover:text-main hover-item rounded">×</button>
         </div>
         <div class="p-2.5 border-b border-hairline">
           <input id="search-input" type="text" placeholder="Search across files..." class="input-field w-full px-2.5 py-1.5 text-xs font-mono rounded" />
@@ -303,13 +393,51 @@ export function renderHtmlDashboard(
         </div>
       </div>
 
+      <!-- View 2b: Source Control (Git) -->
+      <div id="sidebar-git" class="hidden flex-1 flex flex-col min-h-0">
+        <div class="h-9 px-3 border-b border-hairline flex items-center justify-between gap-1 shrink-0">
+          <span class="text-xs font-semibold text-sub truncate">Source Control</span>
+          <div class="flex items-center gap-0.5 shrink-0">
+            <button onclick="refreshGitStatus()" title="Refresh Git Status" class="p-1 text-sub hover:text-main hover-item rounded">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            </button>
+            <button onclick="gitAction('/api/git/pull')" title="Git Pull" class="px-1.5 py-0.5 text-[11px] font-mono text-sub hover:text-main hover-item rounded">↓</button>
+            <button onclick="gitAction('/api/git/push')" title="Git Push" class="px-1.5 py-0.5 text-[11px] font-mono text-sub hover:text-main hover-item rounded">↑</button>
+            <button onclick="toggleSidebarPanel(false)" title="Close Sidebar (Ctrl+B)" class="px-1.5 py-0.5 text-xs text-sub hover:text-main hover-item rounded">×</button>
+          </div>
+        </div>
+        <div id="git-not-repo" class="hidden p-3 space-y-3 text-xs text-sub">
+          <div id="git-empty-msg">This folder is not currently tracked as a Git repository.</div>
+          <button onclick="gitAction('/api/git/init')" class="btn-primary w-full py-1.5 text-xs font-medium rounded">Initialize Git Repository</button>
+        </div>
+        <div id="git-repo-body" class="flex-1 flex flex-col min-h-0">
+          <div class="px-3 py-2 border-b border-hairline flex items-center justify-between text-[11px]">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="font-mono text-main truncate" id="git-branch-label">main</span>
+              <span class="font-mono text-sub shrink-0" id="git-sync-label"></span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="gitAction('/api/git/stage')" class="text-sub hover:text-main" title="Stage All Changes">Stage All</button>
+            </div>
+          </div>
+          <div class="p-2.5 border-b border-hairline space-y-2">
+            <input id="git-commit-msg" type="text" placeholder="Commit message (Ctrl+Enter to commit)" class="input-field w-full px-2.5 py-1.5 text-xs rounded" />
+            <button onclick="gitCommitUi()" class="btn-primary w-full py-1.5 text-xs font-medium rounded">Commit Staged</button>
+          </div>
+          <div id="git-changes-container" class="flex-1 overflow-y-auto divide-y border-hairline text-xs"></div>
+        </div>
+      </div>
+
       <!-- View 3: Build, CMake & Executables -->
       <div id="sidebar-build" class="hidden flex-1 flex flex-col min-h-0">
         <div class="h-9 px-3 border-b border-hairline flex items-center justify-between gap-2 shrink-0">
           <span class="text-xs font-semibold text-sub">Build & Executables</span>
-          <button onclick="toggleAddTargetForm()" class="btn-secondary px-2 py-0.5 text-[11px] font-medium rounded whitespace-nowrap">
-            New Target
-          </button>
+          <div class="flex items-center gap-1 shrink-0">
+            <button onclick="toggleAddTargetForm()" class="btn-secondary px-2 py-0.5 text-[11px] font-medium rounded whitespace-nowrap">
+              New Target
+            </button>
+            <button onclick="toggleSidebarPanel(false)" title="Close Sidebar (Ctrl+B)" class="px-1.5 py-0.5 text-xs text-sub hover:text-main hover-item rounded">×</button>
+          </div>
         </div>
 
         <div class="p-2.5 border-b border-hairline space-y-2">
@@ -355,9 +483,12 @@ export function renderHtmlDashboard(
       <div id="sidebar-agents" class="hidden flex-1 flex flex-col min-h-0">
         <div class="h-9 px-3 border-b border-hairline flex items-center justify-between gap-2 shrink-0">
           <span class="text-xs font-semibold text-sub">APIs & Models</span>
-          <button onclick="openSettingsModal('agents')" class="btn-secondary px-2 py-0.5 text-[11px] font-medium rounded whitespace-nowrap">
-            Setup / Ollama
-          </button>
+          <div class="flex items-center gap-1 shrink-0">
+            <button onclick="openSettingsModal('agents')" class="btn-secondary px-2 py-0.5 text-[11px] font-medium rounded whitespace-nowrap">
+              Setup / Ollama
+            </button>
+            <button onclick="toggleSidebarPanel(false)" title="Close Sidebar (Ctrl+B)" class="px-1.5 py-0.5 text-xs text-sub hover:text-main hover-item rounded">×</button>
+          </div>
         </div>
         <div class="p-2.5 border-b border-hairline flex items-center justify-between text-[11px]">
           <button onclick="openOrCreateInstructionsMd()" class="text-main hover:underline font-mono">workspace instructions.md</button>
@@ -373,9 +504,12 @@ export function renderHtmlDashboard(
             <button onclick="setExtTab('installed')" id="ext-tab-installed" class="px-2 py-1 text-[11px] font-medium rounded bg-active-item text-main whitespace-nowrap">Installed</button>
             <button onclick="setExtTab('marketplace')" id="ext-tab-marketplace" class="px-2 py-1 text-[11px] font-medium rounded text-sub hover:text-main whitespace-nowrap">Open VSX</button>
           </div>
-          <button onclick="toggleAddExtensionForm()" class="btn-secondary px-2 py-0.5 text-[11px] font-medium rounded whitespace-nowrap">
-            Custom
-          </button>
+          <div class="flex items-center gap-1 shrink-0">
+            <button onclick="toggleAddExtensionForm()" class="btn-secondary px-2 py-0.5 text-[11px] font-medium rounded whitespace-nowrap">
+              Custom
+            </button>
+            <button onclick="toggleSidebarPanel(false)" title="Close Sidebar (Ctrl+B)" class="px-1.5 py-0.5 text-xs text-sub hover:text-main hover-item rounded">×</button>
+          </div>
         </div>
 
         <!-- Custom Extension Builder with instructions.md -->
@@ -481,9 +615,12 @@ export function renderHtmlDashboard(
             <button onclick="setDrawerTab('build')" id="dtab-build" class="px-2.5 py-1 text-[11px] font-medium rounded text-sub hover:text-main">Build & Run</button>
             <button onclick="setDrawerTab('output')" id="dtab-output" class="px-2.5 py-1 text-[11px] font-medium rounded text-sub hover:text-main">Output</button>
           </div>
-          <div class="flex items-center gap-3 text-[11px] text-sub">
+          <div class="flex items-center gap-2 text-[11px] text-sub">
+            <select id="terminal-shell-select" onchange="changeTerminalShell(this.value)" title="Select Terminal Shell (PowerShell, cmd, Git Bash, WSL, bash, zsh)" class="input-field px-2 py-0.5 text-[11px] font-mono rounded max-w-[165px]">
+              <option value="">Default Shell</option>
+            </select>
             <button onclick="clearCurrentDrawer()" class="hover:text-main">Clear</button>
-            <button onclick="toggleOutputDrawer(false)" class="hover:text-main">Close</button>
+            <button onclick="toggleOutputDrawer(false)" title="Close Panel (Ctrl+J / Ctrl+\`)" class="hover:text-main">Close</button>
           </div>
         </div>
 
@@ -492,7 +629,7 @@ export function renderHtmlDashboard(
           <div id="terminal-history" class="flex-1 overflow-y-auto p-3 font-mono text-xs text-main space-y-1.5 select-text"></div>
           <div class="h-8 px-3 border-t border-hairline flex items-center gap-2 bg-panel shrink-0">
             <span id="terminal-prompt" class="font-mono text-xs text-sub shrink-0">device:${ssrDisplayRoot} $</span>
-            <input id="terminal-input" type="text" placeholder="Device shell (bash, cd, ls, git, g++, cmake, python3, npm...)" class="flex-1 bg-transparent font-mono text-xs text-main outline-none" />
+            <input id="terminal-input" type="text" placeholder="Device shell (PowerShell, cmd, bash, zsh, git, g++, python...)" class="flex-1 bg-transparent font-mono text-xs text-main outline-none" />
           </div>
         </div>
 
@@ -507,16 +644,23 @@ export function renderHtmlDashboard(
 
       <!-- Editor Status Bar -->
       <div class="h-7 shrink-0 px-3 border-t border-hairline bg-panel flex items-center justify-between text-[11px] text-sub tabular-nums">
-        <div class="flex items-center gap-3 min-w-0 truncate">
+        <div class="flex items-center gap-2.5 min-w-0 truncate">
+          <button onclick="setSidebarView('git')" id="status-git-branch" title="Open Source Control (Git)" class="hover:text-main transition-colors font-mono flex items-center gap-1">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" y1="9" x2="6" y2="21"/></svg>
+            <span id="status-git-text">git</span>
+          </button>
+          <span aria-hidden="true">·</span>
           <span id="status-cursor">Ln 1, Col 1</span>
           <span aria-hidden="true">·</span>
           <span id="status-lang">Plain Text</span>
           <span aria-hidden="true">·</span>
-          <button onclick="openTerminalTab()" class="hover:text-main transition-colors">Terminal</button>
+          <button onclick="toggleSidebarPanel()" title="Toggle Left Sidebar (Ctrl+B)" class="hover:text-main transition-colors">Sidebar</button>
           <span aria-hidden="true">·</span>
-          <button onclick="toggleProblemsPanel()" id="status-problems-toggle" class="hover:text-main transition-colors">Problems</button>
+          <button onclick="openTerminalTab()" title="Toggle Terminal (Ctrl+\`)" class="hover:text-main transition-colors">Terminal</button>
+          <span aria-hidden="true">·</span>
+          <button onclick="toggleProblemsPanel()" id="status-problems-toggle" title="Toggle Review / Problems (Ctrl+Shift+M)" class="hover:text-main transition-colors">Review / Problems</button>
         </div>
-        <div class="flex items-center gap-3 shrink-0">
+        <div class="flex items-center gap-2.5 shrink-0">
           <div class="flex items-center gap-1" title="Editor Font Size (Ctrl+- / Ctrl+=)">
             <button onclick="adjustFontSize(-1)" class="px-1.5 py-0.5 hover-item rounded text-sub hover:text-main">A-</button>
             <span id="status-font-size" class="font-mono text-main">13px</span>
@@ -814,9 +958,12 @@ export function renderHtmlDashboard(
 
             <!-- Existing Cloud & Built-in APIs -->
             <div class="space-y-2">
-              <div class="flex items-center justify-between">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="font-medium text-main">Cloud & Built-in Providers</div>
-                <span class="text-[11px] text-muted-ink">API keys are read securely from server environment / Secrets</span>
+                <div class="flex items-center gap-2">
+                  <span class="text-[11px] text-muted-ink">API keys are read securely from server environment / Secrets</span>
+                  <button id="open-desktop-env-agents-btn" onclick="openDesktopEnvFile()" class="hidden btn-secondary px-2.5 py-1 text-[11px] rounded font-medium whitespace-nowrap shrink-0" title="Open Veriq's .env file in your default editor">Open .env File</button>
+                </div>
               </div>
               <div id="provider-cards-grid" class="grid grid-cols-2 gap-3"></div>
             </div>
@@ -837,6 +984,7 @@ export function renderHtmlDashboard(
                   <select id="a-provider" onchange="onAgentProviderChange()" class="input-field w-full px-2.5 py-1.5 rounded">
                     <option value="gemini">Google Gemini</option>
                     <option value="claude">Anthropic Claude</option>
+                    <option value="nvidia">NVIDIA NIM (Open API)</option>
                     <option value="ollama">Local Ollama</option>
                     <option value="openai-compatible">OpenAI / Compatible</option>
                     <option value="mock">Offline Rule Evaluator</option>
@@ -915,7 +1063,10 @@ export function renderHtmlDashboard(
                 <h3 class="text-sm font-semibold text-main">Workspace Environment Variables</h3>
                 <p class="text-sub mt-0.5">Define local environment variables saved to <code class="font-mono">.veriq_cache/settings.json</code> and browser storage. Automatically injected into Build, Run, and Terminal sessions.</p>
               </div>
-              <button onclick="toggleEnvImportBox()" class="btn-secondary px-3 py-1.5 rounded font-medium whitespace-nowrap shrink-0">Import .env</button>
+              <div class="flex items-center gap-2 shrink-0">
+                <button id="open-desktop-env-btn" onclick="openDesktopEnvFile()" class="hidden btn-secondary px-3 py-1.5 rounded font-medium whitespace-nowrap shrink-0" title="Open the installed desktop app .env file in your default text editor">Open .env File</button>
+                <button onclick="toggleEnvImportBox()" class="btn-secondary px-3 py-1.5 rounded font-medium whitespace-nowrap shrink-0">Import .env</button>
+              </div>
             </div>
 
             <div id="env-import-box" class="hidden border border-hairline rounded p-3 bg-panel space-y-2">
@@ -1114,6 +1265,22 @@ export function renderHtmlDashboard(
     </div>
   </div>
 
+  <!-- Git Diff Viewer Modal -->
+  <div id="git-diff-modal" class="hidden fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
+    <div class="w-full max-w-3xl max-h-[82vh] bg-elevated border border-hairline rounded-lg overflow-hidden shadow-2xl flex flex-col">
+      <div class="px-4 py-2.5 border-b border-hairline bg-panel flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-xs font-semibold text-main font-mono truncate" id="git-diff-title">Git Diff</div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="openFile(state.pendingDiffFile); closeGitDiffModal();" id="git-diff-open-btn" class="btn-secondary px-2.5 py-1 text-[11px] rounded">Open File</button>
+          <button onclick="closeGitDiffModal()" class="text-xs text-sub hover:text-main">Close</button>
+        </div>
+      </div>
+      <pre id="git-diff-body" class="flex-1 overflow-auto p-3 font-mono text-[11px] leading-relaxed bg-canvas text-main select-text"></pre>
+    </div>
+  </div>
+
   <!-- Non-blocking Toast Container -->
   <div id="toast-container" class="fixed bottom-10 right-4 z-50 flex flex-col gap-2 max-w-md pointer-events-none"></div>
 
@@ -1130,12 +1297,16 @@ export function renderHtmlDashboard(
       saveFile: 'Mod+S',
       quickOpen: 'Mod+P',
       commandPalette: 'Mod+Shift+P',
+      goToLine: 'Mod+G',
       buildTarget: 'Mod+Shift+B',
       runTarget: 'F5',
       runReview: 'Mod+Shift+R',
       toggleTerminal: 'Mod+\`',
+      toggleBottomPanel: 'Mod+J',
       toggleSidebar: 'Mod+B',
+      toggleGit: 'Mod+Shift+G',
       toggleProblems: 'Mod+Shift+M',
+      toggleWordWrap: 'Alt+Z',
       openSettings: 'Mod+,',
       fontSizeUp: 'Mod+=',
       fontSizeDown: 'Mod+-',
@@ -1146,12 +1317,16 @@ export function renderHtmlDashboard(
       saveFile: 'Save Active File',
       quickOpen: 'Quick Open File',
       commandPalette: 'Command Palette',
+      goToLine: 'Go to Line',
       buildTarget: 'Build Active Target (CMake)',
       runTarget: 'Run Active Target',
       runReview: 'Run Workspace Review',
       toggleTerminal: 'Toggle Integrated Terminal',
+      toggleBottomPanel: 'Toggle Bottom Drawer',
       toggleSidebar: 'Toggle Left Sidebar',
-      toggleProblems: 'Toggle Problems Panel',
+      toggleGit: 'Open Source Control (Git)',
+      toggleProblems: 'Toggle Review / Problems Panel',
+      toggleWordWrap: 'Toggle Word Wrap',
       openSettings: 'Open Settings',
       fontSizeUp: 'Increase Editor Font Size',
       fontSizeDown: 'Decrease Editor Font Size',
@@ -1252,7 +1427,12 @@ export function renderHtmlDashboard(
       terminalHistoryIdx: -1,
       terminalPromptText: 'device:' + (INITIAL_SESSION.displayName || 'demo_repo') + ' $',
       terminalSessionId: 'term-' + Math.random().toString(36).slice(2, 9),
+      availableShells: [],
+      activeShell: '',
+      gitStatus: null,
+      pendingDiffFile: null,
       recordingShortcutKey: null,
+      nvidiaLiveModels: [],
     };
 
     const IGNORE_NAMES = new Set([
@@ -1534,6 +1714,15 @@ export function renderHtmlDashboard(
       if (state.monacoEditor) setTimeout(() => state.monacoEditor.layout(), 20);
     }
 
+    function toggleSidebarPanel(force) {
+      const sb = document.getElementById('left-sidebar');
+      const rs = document.getElementById('resizer-left');
+      const willShow = typeof force === 'boolean' ? force : sb.classList.contains('hidden');
+      sb.classList.toggle('hidden', !willShow);
+      rs.classList.toggle('hidden', !willShow);
+      if (state.monacoEditor) setTimeout(() => state.monacoEditor.layout(), 20);
+    }
+
     function toggleProblemsPanel(force) {
       const panel = document.getElementById('right-panel');
       const resizer = document.getElementById('resizer-right');
@@ -1541,6 +1730,40 @@ export function renderHtmlDashboard(
       panel.classList.toggle('hidden', !willShow);
       resizer.classList.toggle('hidden', !willShow);
       if (state.monacoEditor) setTimeout(() => state.monacoEditor.layout(), 20);
+    }
+
+    function closeAllTopMenus() {
+      document.querySelectorAll('.vmenu-pop').forEach((el) => el.classList.add('hidden'));
+    }
+
+    function toggleTopMenu(name, ev) {
+      if (ev) ev.stopPropagation();
+      const target = document.getElementById('vmenu-' + name);
+      if (!target) return;
+      const wasHidden = target.classList.contains('hidden');
+      closeAllTopMenus();
+      if (wasHidden) target.classList.remove('hidden');
+    }
+
+    document.addEventListener('click', (e) => {
+      if (!e.target || !e.target.closest || !e.target.closest('.vmenu-wrap')) {
+        closeAllTopMenus();
+      }
+    });
+
+    function runEditorCommand(actionId) {
+      if (!state.monacoEditor) return;
+      state.monacoEditor.focus();
+      if (actionId === 'undo') { state.monacoEditor.trigger('menu', 'undo', null); return; }
+      if (actionId === 'redo') { state.monacoEditor.trigger('menu', 'redo', null); return; }
+      const action = state.monacoEditor.getAction(actionId);
+      if (action) action.run();
+      else state.monacoEditor.trigger('menu', actionId, null);
+    }
+
+    function toggleWordWrapShortcut() {
+      updateEditorSetting('wordWrap', !state.prefs.wordWrap);
+      showToast('Word Wrap: ' + (state.prefs.wordWrap ? 'On' : 'Off'), 'info', 1800);
     }
 
     function initResizers() {
@@ -1872,7 +2095,52 @@ export function renderHtmlDashboard(
       }
     }
 
-    // Integrated Device Terminal
+    // Integrated Device Terminal & Shell Selector
+    function renderTerminalShellOptions(info) {
+      const sel = document.getElementById('terminal-shell-select');
+      if (!sel || !info) return;
+      if (Array.isArray(info.availableShells) && info.availableShells.length > 0) {
+        state.availableShells = info.availableShells;
+      }
+      if (info.shell) {
+        state.activeShell = info.shell;
+      }
+      const list = state.availableShells || [];
+      if (list.length === 0) return;
+      sel.innerHTML = '';
+      for (const sh of list) {
+        const opt = document.createElement('option');
+        opt.value = sh.path;
+        opt.textContent = sh.label;
+        if (state.activeShell && sh.path.toLowerCase() === state.activeShell.toLowerCase()) {
+          opt.selected = true;
+        }
+        sel.appendChild(opt);
+      }
+    }
+
+    async function changeTerminalShell(shellPath) {
+      if (!shellPath) return;
+      state.activeShell = shellPath;
+      if (state.mode !== 'workspace') return;
+      try {
+        const res = await fetch('/api/terminal/shell', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ root: state.rootName, sessionId: state.terminalSessionId, shell: shellPath })
+        });
+        if (res.ok) {
+          const info = await readJsonSafe(res);
+          renderTerminalShellOptions(info);
+          state.terminalPromptText = (info.user || 'dev') + '@' + (info.host || 'device') + ':' + (info.relCwd || state.rootName) + ' $';
+          const el = document.getElementById('terminal-prompt');
+          if (el) el.textContent = state.terminalPromptText;
+          const match = (info.availableShells || []).find((s) => s.path === info.shell);
+          showToast('Terminal shell: ' + (match ? match.label : info.shell), 'info', 2000);
+        }
+      } catch {}
+    }
+
     async function refreshTerminalPrompt() {
       if (state.mode !== 'workspace') {
         state.terminalPromptText = 'local:' + state.rootName + ' $';
@@ -1887,6 +2155,7 @@ export function renderHtmlDashboard(
           state.terminalPromptText = (info.user || 'dev') + '@' + (info.host || 'device') + ':' + (info.relCwd || state.rootName) + ' $';
           const el = document.getElementById('terminal-prompt');
           if (el) el.textContent = state.terminalPromptText;
+          renderTerminalShellOptions(info);
         }
       } catch {}
     }
@@ -1923,7 +2192,7 @@ export function renderHtmlDashboard(
       const cmd = termInput.value.trim();
       termInput.value = '';
       if (!cmd) return;
-      if (cmd === 'clear') { document.getElementById('terminal-history').innerHTML = ''; return; }
+      if (cmd === 'clear' || cmd === 'cls') { document.getElementById('terminal-history').innerHTML = ''; return; }
       state.terminalHistory.push(cmd);
       state.terminalHistoryIdx = -1;
 
@@ -1936,7 +2205,7 @@ export function renderHtmlDashboard(
       if (state.mode !== 'workspace') {
         const err = document.createElement('div');
         err.className = 'text-error';
-        err.textContent = 'Device shell commands require a workspace folder (use File / Open Project Folder).';
+        err.textContent = 'Device shell commands require a workspace folder (use File / Open Folder).';
         entry.appendChild(err);
         return;
       }
@@ -1945,13 +2214,14 @@ export function renderHtmlDashboard(
         const res = await fetch('/api/terminal/exec', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ root: state.rootName, command: cmd, sessionId: state.terminalSessionId })
+          body: JSON.stringify({ root: state.rootName, command: cmd, sessionId: state.terminalSessionId, shell: state.activeShell || undefined })
         });
         const data = await readJsonSafe(res);
         if (data.user || data.relCwd) {
           state.terminalPromptText = (data.user || 'dev') + '@' + (data.host || 'device') + ':' + (data.relCwd || state.rootName) + ' $';
           document.getElementById('terminal-prompt').textContent = state.terminalPromptText;
         }
+        renderTerminalShellOptions(data);
         if (data.stdout) {
           const out = document.createElement('pre');
           out.className = 'whitespace-pre-wrap text-main';
@@ -1966,6 +2236,7 @@ export function renderHtmlDashboard(
         }
         hist.scrollTop = hist.scrollHeight;
         await refreshTree();
+        refreshGitStatus();
         if (state.inspectorTab === 'preview') renderLivePreview();
       } catch (err) {
         const errEl = document.createElement('pre');
@@ -2211,11 +2482,64 @@ export function renderHtmlDashboard(
         state.serverSettings = data;
         writeLocalEnvVarsBackup(data.envVars || []);
         loadLocalEnvVarsUi();
-        statusEl.textContent = 'Saved ' + ((data.envVars || []).length) + ' local environment variable(s).';
+        await refreshServerModelsEnv();
+        statusEl.textContent = 'Saved ' + ((data.envVars || []).length) + ' environment variable(s) and updated server env.';
         statusEl.style.color = 'var(--sev-ok)';
       } catch (err) {
         statusEl.textContent = String(err);
         statusEl.style.color = 'var(--sev-critical)';
+      }
+    }
+
+    async function refreshServerModelsEnv() {
+      try {
+        const res = await fetch('/api/models');
+        if (!res.ok) return;
+        const data = await readJsonSafe(res);
+        if (Array.isArray(data.models)) {
+          state.models = data.models;
+          state.envStatus = data.envStatus || state.envStatus;
+          renderModelSelect();
+          renderModelsList();
+          renderProviderCards();
+        }
+      } catch {}
+    }
+
+    async function openDesktopEnvFile() {
+      const statusEl = document.getElementById('env-vars-status');
+      const desktop = window.veriqDesktop;
+      if (!desktop || typeof desktop.openEnvFile !== 'function') {
+        if (statusEl) {
+          statusEl.textContent = 'Desktop .env opener is only available inside the Veriq desktop app.';
+          statusEl.style.color = 'var(--sev-medium)';
+        }
+        return;
+      }
+      try {
+        const result = await desktop.openEnvFile();
+        if (result && result.ok) {
+          const msg = result.revealedOnly
+            ? 'Revealed ' + result.path + ' — open it in a text editor, save keys, and return here.'
+            : 'Opened ' + result.path + ' — save your changes and return here to apply.';
+          if (statusEl) {
+            statusEl.textContent = msg;
+            statusEl.style.color = 'var(--sev-ok)';
+          }
+          logOutput('[Desktop] ' + msg);
+        } else {
+          const errMsg = (result && result.error) || 'Could not open .env file.';
+          if (statusEl) {
+            statusEl.textContent = errMsg;
+            statusEl.style.color = 'var(--sev-critical)';
+          }
+          logOutput('[Desktop] ' + errMsg);
+        }
+      } catch (err) {
+        if (statusEl) {
+          statusEl.textContent = String(err);
+          statusEl.style.color = 'var(--sev-critical)';
+        }
       }
     }
 
@@ -2257,6 +2581,7 @@ export function renderHtmlDashboard(
       const p = document.getElementById('a-provider').value;
       if (p === 'gemini') { document.getElementById('a-model').value = 'gemini-4-hydrogen'; document.getElementById('a-url').value = ''; document.getElementById('a-env').value = 'GEMINI_API_KEY'; }
       else if (p === 'claude') { document.getElementById('a-model').value = 'claude-3-5-sonnet-20241022'; document.getElementById('a-url').value = ''; document.getElementById('a-env').value = 'ANTHROPIC_API_KEY'; }
+      else if (p === 'nvidia') { document.getElementById('a-model').value = 'nvidia/nemotron-3.5-super-vl-120b-a12b'; document.getElementById('a-url').value = 'https://integrate.api.nvidia.com/v1'; document.getElementById('a-env').value = 'NVIDIA_API_KEY'; }
       else if (p === 'ollama') { document.getElementById('a-model').value = 'qwen2.5-coder:7b'; document.getElementById('a-url').value = 'http://localhost:11434'; document.getElementById('a-env').value = ''; }
       else if (p === 'openai-compatible') { document.getElementById('a-model').value = 'local-model'; document.getElementById('a-url').value = 'http://localhost:1234/v1'; document.getElementById('a-env').value = 'LOCAL_API_KEY'; }
       else { document.getElementById('a-model').value = 'mock-evaluator'; document.getElementById('a-url').value = ''; document.getElementById('a-env').value = ''; }
@@ -2302,7 +2627,8 @@ export function renderHtmlDashboard(
       document.getElementById('a-edit-id').value = m.id;
       document.getElementById('a-name').value = m.name;
       document.getElementById('a-role').value = m.role || '';
-      document.getElementById('a-provider').value = m.providerType;
+      const isNvidia = m.providerType === 'openai-compatible' && (m.baseUrl || '').includes('integrate.api.nvidia.com');
+      document.getElementById('a-provider').value = isNvidia ? 'nvidia' : m.providerType;
       document.getElementById('a-model').value = m.modelId;
       document.getElementById('a-url').value = m.baseUrl || '';
       document.getElementById('a-env').value = m.envKeyVar || '';
@@ -2313,10 +2639,11 @@ export function renderHtmlDashboard(
       const errEl = document.getElementById('agent-form-error');
       errEl.classList.add('hidden');
       const editId = document.getElementById('a-edit-id').value.trim();
+      const rawProv = document.getElementById('a-provider').value;
       const payload = {
         name: document.getElementById('a-name').value.trim(),
         role: document.getElementById('a-role').value.trim(),
-        providerType: document.getElementById('a-provider').value,
+        providerType: rawProv === 'nvidia' ? 'openai-compatible' : rawProv,
         modelId: document.getElementById('a-model').value.trim(),
         baseUrl: document.getElementById('a-url').value.trim() || undefined,
         envKeyVar: document.getElementById('a-env').value.trim() || undefined,
@@ -2564,6 +2891,29 @@ export function renderHtmlDashboard(
           hasBaseUrl: false,
         },
         {
+          id: 'nvidia-nim',
+          title: 'NVIDIA NIM (Open API)',
+          envHint: 'NVIDIA_API_KEY',
+          models: state.nvidiaLiveModels.length
+            ? state.nvidiaLiveModels
+            : [
+                'nvidia/nemotron-3.5-super-vl-120b-a12b',
+                'nvidia/nemotron-3-ultra-550b-a55b',
+                'nvidia/nemotron-3.5-lightning-30b-a3b',
+                'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+                'nvidia/nemotron-3.5-bolt-e4b',
+                'mistralai/mistral-large-4-1t-a52b',
+                'moonshotai/kimi-k3.1-pro',
+                'z-ai/glm-5.3-flash',
+                'minimaxai/minimax-m3.1-flash',
+                'bigcode/starcoder2-15b',
+                'google/gemma-3-12b-it',
+                'qwen/qwen3-coder-480b-a35b-instruct',
+                'deepseek-ai/deepseek-v4-flash',
+              ],
+          hasBaseUrl: true,
+        },
+        {
           id: 'openai-default',
           title: 'OpenAI / Compatible API',
           envHint: 'OPENAI_API_KEY',
@@ -2580,7 +2930,7 @@ export function renderHtmlDashboard(
       ];
 
       for (const p of presets) {
-        const profile = state.models.find(m => m.id === p.id) || state.models.find(m => m.providerType === (p.id.startsWith('gemini') ? 'gemini' : p.id.startsWith('claude') ? 'claude' : p.id.startsWith('openai') ? 'openai-compatible' : 'mock'));
+        const profile = state.models.find(m => m.id === p.id) || state.models.find(m => m.providerType === (p.id.startsWith('gemini') ? 'gemini' : p.id.startsWith('claude') ? 'claude' : (p.id.startsWith('openai') || p.id.startsWith('nvidia')) ? 'openai-compatible' : 'mock'));
         if (!profile) continue;
         const isActive = state.selectedModelId === profile.id;
         const testResult = state.modelTestStatus.get(profile.id);
@@ -2648,6 +2998,14 @@ export function renderHtmlDashboard(
         instBtn.onclick = () => editAgentInSettings(profile);
         leftBtns.appendChild(testBtn);
         leftBtns.appendChild(instBtn);
+        if (p.id === 'nvidia-nim') {
+          const syncBtn = document.createElement('button');
+          syncBtn.className = 'text-[11px] text-sub hover:text-main';
+          syncBtn.textContent = 'Sync Live';
+          syncBtn.title = 'Fetch live model IDs from integrate.api.nvidia.com/v1/models';
+          syncBtn.onclick = () => syncNvidiaCatalog(syncBtn);
+          leftBtns.appendChild(syncBtn);
+        }
 
         const useBtn = document.createElement('button');
         const isPending = Boolean(testResult && testResult.pending);
@@ -2662,6 +3020,35 @@ export function renderHtmlDashboard(
         card.appendChild(top);
         card.appendChild(actions);
         grid.appendChild(card);
+      }
+    }
+
+    async function syncNvidiaCatalog(btn) {
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Syncing...';
+      }
+      try {
+        const res = await fetch('/api/models/nvidia-catalog');
+        const data = await readJsonSafe(res);
+        if (Array.isArray(data.models) && data.models.length > 0) {
+          state.nvidiaLiveModels = data.models;
+          state.modelTestStatus.set('nvidia-nim', {
+            ok: Boolean(data.ok),
+            pending: false,
+            message: data.ok
+              ? 'Synced ' + (data.liveCount || data.models.length) + ' live models from integrate.api.nvidia.com'
+              : 'Offline fallback: loaded ' + data.models.length + ' curated NVIDIA models',
+          });
+          renderProviderCards();
+        }
+      } catch (err) {
+        logOutput('NVIDIA catalog sync failed: ' + String(err));
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Sync Live';
+        }
       }
     }
 
@@ -2739,23 +3126,19 @@ export function renderHtmlDashboard(
       if (action === 'saveFile') saveActiveFile();
       else if (action === 'quickOpen') openPalette(false);
       else if (action === 'commandPalette') openPalette(true);
+      else if (action === 'goToLine') runEditorCommand('editor.action.gotoLine');
       else if (action === 'buildTarget') buildActiveTarget();
       else if (action === 'runTarget') runActiveTarget();
       else if (action === 'runReview') runWorkspaceReview();
-      else if (action === 'toggleTerminal') {
+      else if (action === 'toggleTerminal' || action === 'toggleBottomPanel') {
         const hidden = document.getElementById('output-drawer').classList.contains('hidden');
         if (hidden) openTerminalTab();
         else toggleOutputDrawer(false);
       }
-      else if (action === 'toggleSidebar') {
-        const sb = document.getElementById('left-sidebar');
-        const rs = document.getElementById('resizer-left');
-        const hide = !sb.classList.contains('hidden');
-        sb.classList.toggle('hidden', hide);
-        rs.classList.toggle('hidden', hide);
-        if (state.monacoEditor) setTimeout(() => state.monacoEditor.layout(), 20);
-      }
+      else if (action === 'toggleSidebar') toggleSidebarPanel();
+      else if (action === 'toggleGit') setSidebarView('git');
       else if (action === 'toggleProblems') toggleProblemsPanel();
+      else if (action === 'toggleWordWrap') toggleWordWrapShortcut();
       else if (action === 'openSettings') openSettingsModal('general');
       else if (action === 'fontSizeUp') adjustFontSize(1);
       else if (action === 'fontSizeDown') adjustFontSize(-1);
@@ -2792,15 +3175,25 @@ export function renderHtmlDashboard(
       if (val.startsWith('>')) {
         const q = val.slice(1).trim().toLowerCase();
         const commands = [
+          { label: 'View: Open Source Control (Git)', run: () => setSidebarView('git') },
+          { label: 'View: Toggle Left Sidebar (Ctrl+B)', run: () => toggleSidebarPanel() },
+          { label: 'View: Toggle Review / Problems Panel (Ctrl+Shift+M)', run: () => toggleProblemsPanel() },
+          { label: 'View: Toggle Integrated Terminal (Ctrl+\`)', run: () => executeShortcutAction('toggleTerminal') },
+          { label: 'View: Toggle Word Wrap (Alt+Z)', run: () => toggleWordWrapShortcut() },
+          { label: 'Go: Go to Line... (Ctrl+G)', run: () => runEditorCommand('editor.action.gotoLine') },
+          { label: 'Go: Go to Symbol in Editor', run: () => runEditorCommand('editor.action.quickOutline') },
+          { label: 'Git: Refresh Status', run: () => refreshGitStatus() },
+          { label: 'Git: Pull', run: () => gitAction('/api/git/pull') },
+          { label: 'Git: Push', run: () => gitAction('/api/git/push') },
           { label: 'Build Active Target (CMake)', run: () => buildActiveTarget() },
           { label: 'Run Active Target', run: () => runActiveTarget() },
           { label: 'Run Workspace Review', run: () => runWorkspaceReview() },
           { label: 'Evaluate Current File Now (Live Review)', run: () => runLiveReviewNow() },
           { label: 'Open / Create Workspace instructions.md', run: () => openOrCreateInstructionsMd() },
           { label: 'New C++ (CMake), Python, or React Project', run: () => openFolderModal('scaffold') },
-          { label: 'Toggle Integrated Terminal', run: () => openTerminalTab() },
           { label: 'Toggle Light / Dark Theme', run: () => setUiTheme(state.prefs.theme === 'dark' ? 'light' : 'dark') },
           { label: 'Open Settings', run: () => openSettingsModal('general') },
+          { label: 'Configure AI Agents / NVIDIA NIM / Ollama', run: () => openSettingsModal('agents') },
           { label: 'Increase Editor Font Size', run: () => adjustFontSize(1) },
           { label: 'Decrease Editor Font Size', run: () => adjustFontSize(-1) },
         ].filter(c => !q || c.label.toLowerCase().includes(q));
@@ -3362,6 +3755,221 @@ export function renderHtmlDashboard(
       return merged;
     }
 
+    // Git Source Control
+    async function refreshGitStatus() {
+      if (state.mode !== 'workspace') {
+        state.gitStatus = null;
+        renderGitSidebar();
+        return;
+      }
+      try {
+        const res = await fetch('/api/git/status?root=' + encodeURIComponent(state.rootName));
+        if (res.ok) {
+          state.gitStatus = await readJsonSafe(res);
+          renderGitSidebar();
+        }
+      } catch {}
+    }
+
+    function renderGitSidebar() {
+      const gs = state.gitStatus;
+      const badge = document.getElementById('git-badge');
+      const statusText = document.getElementById('status-git-text');
+      const notRepo = document.getElementById('git-not-repo');
+      const repoBody = document.getElementById('git-repo-body');
+      const branchLabel = document.getElementById('git-branch-label');
+      const syncLabel = document.getElementById('git-sync-label');
+      const container = document.getElementById('git-changes-container');
+      const emptyMsg = document.getElementById('git-empty-msg');
+
+      const totalChanges = gs && gs.isRepo && Array.isArray(gs.changes) ? gs.changes.length : 0;
+      if (badge) {
+        badge.classList.toggle('hidden', totalChanges === 0);
+        badge.textContent = totalChanges > 99 ? '99+' : String(totalChanges);
+      }
+      if (statusText) {
+        if (!gs || !gs.isRepo) statusText.textContent = 'git';
+        else statusText.textContent = (gs.branch || 'HEAD') + (totalChanges > 0 ? (' *' + totalChanges) : '');
+      }
+
+      if (!notRepo || !repoBody || !container) return;
+      if (!gs || !gs.available) {
+        notRepo.classList.remove('hidden');
+        repoBody.classList.add('hidden');
+        if (emptyMsg) emptyMsg.textContent = (gs && gs.error) || 'Git CLI not detected on PATH.';
+        return;
+      }
+      if (!gs.isRepo) {
+        notRepo.classList.remove('hidden');
+        repoBody.classList.add('hidden');
+        if (emptyMsg) emptyMsg.textContent = 'This folder is not currently tracked as a Git repository.';
+        return;
+      }
+
+      notRepo.classList.add('hidden');
+      repoBody.classList.remove('hidden');
+      if (branchLabel) branchLabel.textContent = gs.branch || 'HEAD';
+      if (syncLabel) {
+        const syncParts = [];
+        if (gs.ahead) syncParts.push('↑' + gs.ahead);
+        if (gs.behind) syncParts.push('↓' + gs.behind);
+        syncLabel.textContent = syncParts.join(' ');
+      }
+
+      container.innerHTML = '';
+      const staged = (gs.changes || []).filter(c => c.staged);
+      const unstaged = (gs.changes || []).filter(c => c.unstaged);
+
+      if (staged.length === 0 && unstaged.length === 0) {
+        container.innerHTML = '<div class="p-3 text-sub">Working tree clean — no pending changes.</div>';
+        return;
+      }
+
+      const renderGroup = (title, items, isStaged) => {
+        if (items.length === 0) return;
+        const hdr = document.createElement('div');
+        hdr.className = 'px-3 py-1.5 bg-canvas text-[10px] uppercase tracking-wider font-semibold text-sub flex items-center justify-between';
+        const titleSpan = document.createElement('span');
+        titleSpan.textContent = title + ' (' + items.length + ')';
+        const bulkBtn = document.createElement('button');
+        bulkBtn.className = 'hover:text-main font-mono';
+        bulkBtn.title = isStaged ? 'Unstage All' : 'Stage All';
+        bulkBtn.textContent = isStaged ? '-' : '+';
+        bulkBtn.onclick = () => gitAction(isStaged ? '/api/git/unstage' : '/api/git/stage');
+        hdr.appendChild(titleSpan);
+        hdr.appendChild(bulkBtn);
+        container.appendChild(hdr);
+
+        for (const ch of items) {
+          const row = document.createElement('div');
+          row.className = 'group px-3 py-1.5 flex items-center justify-between gap-2 hover-item cursor-pointer';
+          const code = isStaged ? ch.indexStatus : (ch.untracked ? 'U' : ch.workTreeStatus);
+          const color = code === 'D' ? 'var(--sev-critical)' : code === 'A' || code === 'U' ? 'var(--sev-ok)' : 'var(--sev-medium)';
+
+          const left = document.createElement('div');
+          left.className = 'min-w-0 flex-1 font-mono text-[11px] text-main truncate';
+          left.textContent = ch.path;
+          left.title = ch.path + ' (click to view diff)';
+          left.onclick = () => openGitDiff(ch.path, isStaged);
+
+          const right = document.createElement('div');
+          right.className = 'flex items-center gap-1.5 shrink-0';
+
+          const btns = document.createElement('div');
+          btns.className = 'hidden group-hover:flex items-center gap-1';
+          if (isStaged) {
+            const unstageBtn = document.createElement('button');
+            unstageBtn.className = 'px-1 text-sub hover:text-main font-mono';
+            unstageBtn.title = 'Unstage';
+            unstageBtn.textContent = '-';
+            unstageBtn.onclick = (e) => { e.stopPropagation(); gitAction('/api/git/unstage', { path: ch.path }); };
+            btns.appendChild(unstageBtn);
+          } else {
+            const discardBtn = document.createElement('button');
+            discardBtn.className = 'px-1 text-sub hover-error font-mono';
+            discardBtn.title = 'Discard Changes';
+            discardBtn.textContent = '↺';
+            discardBtn.onclick = (e) => { e.stopPropagation(); gitAction('/api/git/discard', { path: ch.path }); };
+
+            const stageBtn = document.createElement('button');
+            stageBtn.className = 'px-1 text-sub hover:text-main font-mono';
+            stageBtn.title = 'Stage';
+            stageBtn.textContent = '+';
+            stageBtn.onclick = (e) => { e.stopPropagation(); gitAction('/api/git/stage', { path: ch.path }); };
+            btns.appendChild(discardBtn);
+            btns.appendChild(stageBtn);
+          }
+
+          const badgeEl = document.createElement('span');
+          badgeEl.className = 'font-mono text-[11px] font-semibold';
+          badgeEl.style.color = color;
+          badgeEl.textContent = code || 'M';
+
+          right.appendChild(btns);
+          right.appendChild(badgeEl);
+          row.appendChild(left);
+          row.appendChild(right);
+          container.appendChild(row);
+        }
+      };
+
+      renderGroup('Staged Changes', staged, true);
+      renderGroup('Changes', unstaged, false);
+    }
+
+    async function gitAction(endpoint, payload = {}) {
+      if (state.mode !== 'workspace') return;
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ root: state.rootName, ...payload })
+        });
+        const data = await readJsonSafe(res);
+        if (!res.ok) {
+          showToast(data.error || 'Git action failed', 'error', 4000);
+          return;
+        }
+        state.gitStatus = data;
+        renderGitSidebar();
+        await refreshTree();
+        if (data.output) logOutput('Git: ' + data.output.trim());
+      } catch (err) {
+        showToast(String(err), 'error', 4000);
+      }
+    }
+
+    async function gitCommitUi() {
+      const inp = document.getElementById('git-commit-msg');
+      const msg = inp ? inp.value.trim() : '';
+      if (!msg) { showToast('Enter a commit message first.', 'error', 2500); return; }
+      await gitAction('/api/git/commit', { message: msg });
+      if (inp) inp.value = '';
+    }
+
+    const gitCommitInput = document.getElementById('git-commit-msg');
+    if (gitCommitInput) {
+      gitCommitInput.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          gitCommitUi();
+        }
+      });
+    }
+
+    async function openGitDiff(filePath, staged = false) {
+      if (state.mode !== 'workspace' || !filePath) return;
+      state.pendingDiffFile = filePath;
+      document.getElementById('git-diff-title').textContent = (staged ? '[Staged] ' : '') + filePath;
+      const body = document.getElementById('git-diff-body');
+      body.textContent = 'Loading diff...';
+      document.getElementById('git-diff-modal').classList.remove('hidden');
+      try {
+        const res = await fetch('/api/git/diff?root=' + encodeURIComponent(state.rootName) + '&path=' + encodeURIComponent(filePath) + '&staged=' + (staged ? '1' : '0'));
+        const data = await readJsonSafe(res);
+        if (!res.ok) {
+          body.textContent = data.error || 'Failed to load diff';
+          return;
+        }
+        body.innerHTML = '';
+        const lines = String(data.diff || '').split(/\\r?\\n/);
+        for (const ln of lines) {
+          const div = document.createElement('div');
+          div.textContent = ln || ' ';
+          if (ln.startsWith('+') && !ln.startsWith('+++')) div.style.color = 'var(--sev-ok)';
+          else if (ln.startsWith('-') && !ln.startsWith('---')) div.style.color = 'var(--sev-critical)';
+          else if (ln.startsWith('@@')) div.style.color = 'var(--sev-medium)';
+          body.appendChild(div);
+        }
+      } catch (err) {
+        body.textContent = String(err);
+      }
+    }
+
+    function closeGitDiffModal() {
+      document.getElementById('git-diff-modal').classList.add('hidden');
+    }
+
     // Sidebar Switching
     function setSidebarView(view) {
       state.sidebarView = view;
@@ -3370,15 +3978,19 @@ export function renderHtmlDashboard(
       sb.classList.remove('hidden');
       rs.classList.remove('hidden');
 
-      const views = ['explorer', 'search', 'build', 'agents', 'extensions'];
+      const views = ['explorer', 'search', 'git', 'build', 'agents', 'extensions'];
       for (const v of views) {
-        document.getElementById('sidebar-' + v).classList.toggle('hidden', v !== view);
+        const el = document.getElementById('sidebar-' + v);
+        if (el) el.classList.toggle('hidden', v !== view);
         const btn = document.getElementById('act-' + v);
-        btn.className = v === view
-          ? 'w-8 h-8 flex items-center justify-center rounded text-main bg-active-item transition-colors'
-          : 'w-8 h-8 flex items-center justify-center rounded text-sub hover-item transition-colors';
+        if (btn) {
+          btn.className = v === view
+            ? 'relative w-8 h-8 flex items-center justify-center rounded text-main bg-active-item transition-colors'
+            : 'relative w-8 h-8 flex items-center justify-center rounded text-sub hover-item transition-colors';
+        }
       }
       if (view === 'search') setTimeout(() => document.getElementById('search-input').focus(), 20);
+      else if (view === 'git') refreshGitStatus();
       else if (view === 'build') refreshBuildTargets();
       else if (view === 'agents') renderModelsList();
       else if (view === 'extensions') {
@@ -3473,7 +4085,7 @@ export function renderHtmlDashboard(
       bFolder.textContent = state.displayRootName;
       bFolder.title = state.rootName;
 
-      await Promise.all([refreshWorkspaceSymbols(), refreshBuildTargets(), refreshTerminalPrompt()]);
+      await Promise.all([refreshWorkspaceSymbols(), refreshBuildTargets(), refreshTerminalPrompt(), refreshGitStatus()]);
       renderTree();
       renderTabs();
 
@@ -3691,6 +4303,7 @@ export function renderHtmlDashboard(
         }
         renderTabs();
         renderTree();
+        refreshGitStatus();
         updateStatusFooter();
         logOutput('Saved ' + tab.path);
         if (state.inspectorTab === 'preview') renderLivePreview();
@@ -5445,6 +6058,39 @@ export function renderHtmlDashboard(
       browseDiskDirectory(val);
     }
 
+    async function openWorkspacePathDirect(targetPath) {
+      const target = String(targetPath || '').trim();
+      if (!target) return;
+      const errEl = document.getElementById('folder-open-error');
+      if (errEl) errEl.classList.add('hidden');
+      try {
+        const res = await fetch('/api/fs/open-path', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: target })
+        });
+        const data = await readJsonSafe(res);
+        if (!res.ok) {
+          if (errEl) {
+            errEl.textContent = data.error || ('Could not open path (HTTP ' + res.status + ')');
+            errEl.classList.remove('hidden');
+          }
+          return;
+        }
+        closeFolderModal();
+        await loadWorkspaceTree(data.root, !data.file);
+        if (data.file) await openFile(data.file);
+        await runWorkspaceReview();
+      } catch (err) {
+        document.getElementById('folder-modal').classList.remove('hidden');
+        if (errEl) {
+          errEl.textContent = err instanceof Error ? err.message : String(err);
+          errEl.classList.remove('hidden');
+        }
+      }
+    }
+    window.openWorkspacePathDirect = openWorkspacePathDirect;
+
     async function openEnteredDiskPath() {
       const errEl = document.getElementById('folder-open-error');
       errEl.classList.add('hidden');
@@ -5454,27 +6100,7 @@ export function renderHtmlDashboard(
         errEl.classList.remove('hidden');
         return;
       }
-      try {
-        const res = await fetch('/api/fs/open-path', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: target })
-        });
-        const data = await readJsonSafe(res);
-        if (!res.ok) {
-          errEl.textContent = data.error || ('Could not open path (HTTP ' + res.status + ')');
-          errEl.classList.remove('hidden');
-          return;
-        }
-        closeFolderModal();
-        await loadWorkspaceTree(data.root, !data.file);
-        if (data.file) await openFile(data.file);
-        await runWorkspaceReview();
-      } catch (err) {
-        document.getElementById('folder-modal').classList.remove('hidden');
-        errEl.textContent = err instanceof Error ? err.message : String(err);
-        errEl.classList.remove('hidden');
-      }
+      await openWorkspacePathDirect(target);
     }
 
     document.getElementById('disk-path-input').addEventListener('keydown', (e) => {
@@ -5627,6 +6253,11 @@ export function renderHtmlDashboard(
     async function openLocalComputerFolder() {
       const errEl = document.getElementById('folder-open-error');
       if (errEl) errEl.classList.add('hidden');
+      if (window.veriqDesktop && window.veriqDesktop.isElectron && typeof window.veriqDesktop.openNativeFolderDialog === 'function') {
+        const chosen = await window.veriqDesktop.openNativeFolderDialog();
+        if (chosen) await openWorkspacePathDirect(chosen);
+        return;
+      }
       if (typeof window.showDirectoryPicker !== 'function') {
         if (errEl) {
           errEl.textContent = 'Direct browser folder handle API is unavailable in this browser. Enter or browse your folder path above to edit files directly on disk.';
@@ -5827,12 +6458,14 @@ export function renderHtmlDashboard(
       }
 
       if (e.key === 'Escape') {
+        closeAllTopMenus();
         if (!document.getElementById('settings-modal').classList.contains('hidden')) closeSettingsModal();
         if (!document.getElementById('palette-modal').classList.contains('hidden')) closePalette();
         if (!document.getElementById('folder-modal').classList.contains('hidden')) closeFolderModal();
         if (!document.getElementById('install-app-modal').classList.contains('hidden')) closeInstallAppModal();
         if (!document.getElementById('ext-md-modal').classList.contains('hidden')) closeExtMdModal();
         if (!document.getElementById('delete-modal').classList.contains('hidden')) closeDeleteModal();
+        if (!document.getElementById('git-diff-modal').classList.contains('hidden')) closeGitDiffModal();
         return;
       }
 
@@ -5859,6 +6492,17 @@ export function renderHtmlDashboard(
       applyLivePreviewSetting();
       initResizers();
       initPwaLifecycle();
+      if (window.veriqDesktop && window.veriqDesktop.isElectron) {
+        const envBtn1 = document.getElementById('open-desktop-env-btn');
+        const envBtn2 = document.getElementById('open-desktop-env-agents-btn');
+        const pwaBtn = document.getElementById('pwa-install-btn');
+        if (envBtn1 && typeof window.veriqDesktop.openEnvFile === 'function') envBtn1.classList.remove('hidden');
+        if (envBtn2 && typeof window.veriqDesktop.openEnvFile === 'function') envBtn2.classList.remove('hidden');
+        if (pwaBtn) pwaBtn.classList.add('hidden');
+        window.addEventListener('focus', () => {
+          refreshServerModelsEnv();
+        });
+      }
       try {
         const preferred = INITIAL_SESSION.selectedModelId || localStorage.getItem('veriq.selectedModelId');
         if (preferred && state.models.some(m => m.id === preferred)) {
@@ -5879,7 +6523,10 @@ export function renderHtmlDashboard(
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ envVars: backupVars })
             });
-            if (res.ok) state.serverSettings = await readJsonSafe(res);
+            if (res.ok) {
+              state.serverSettings = await readJsonSafe(res);
+              await refreshServerModelsEnv();
+            }
           } catch {}
         }
       } else {

@@ -6,8 +6,15 @@
   "main": "dist/server.js",
   "scripts": {
     "dev": "tsx src/server.ts",
-    "build": "tsc",
+    "build": "npm run build:css && tsc",
+    "build:css": "tailwindcss -c tailwind.config.cjs -i src/web/tailwind.input.css -o public/veriq.css --minify",
     "start": "node dist/server.js",
+    "desktop": "node scripts/desktop.mjs run",
+    "desktop:build": "node scripts/desktop.mjs build",
+    "desktop:installer": "node scripts/desktop.mjs installer",
+    "code-oss": "node scripts/code-oss.mjs run",
+    "code-oss:build": "node scripts/code-oss.mjs build",
+    "setup": "node scripts/setup.mjs",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
@@ -19,6 +26,7 @@
   "devDependencies": {
     "@types/express": "^4.17.21",
     "@types/node": "^22.10.0",
+    "tailwindcss": "^3.4.17",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }
