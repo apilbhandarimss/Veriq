@@ -1,7 +1,13 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require("electron");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
+const http = require("node:http");
+const net = require("node:net");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
+
+app.commandLine.appendSwitch("no-proxy-server");
+app.commandLine.appendSwitch("proxy-bypass-list", "<-loopback>;127.0.0.1;localhost");
 
 const ROOT_DIR = app.isPackaged
   ? path.join(process.resourcesPath, "veriq-runtime")
@@ -10,6 +16,7 @@ const ICON_PATH = path.join(__dirname, "build", "icon.png");
 let mainWindow = null;
 let serverProc = null;
 let cachedServerUrl = null;
+let embeddedServerStarted = false;
 
 function getEnvFilePath() {
   return app.isPackaged
@@ -22,85 +29,196 @@ function runUiAction(expr) {
   mainWindow.webContents.executeJavaScript(expr).catch(() => {});
 }
 
+function probeHealth(serverUrl) {
+  return new Promise((resolve) => {
+    const req = http.get(`${serverUrl}/api/health`, { timeout: 1500 }, (res) => {
+      res.resume();
+      resolve(res.statusCode >= 200 && res.statusCode < 400);
+    });
+    req.on("error", () => resolve(false));
+    req.on("timeout", () => {
+      req.destroy();
+      resolve(false);
+    });
+  });
+}
+
+async function waitForServerReady(serverUrl, maxWaitMs = 10000) {
+  const deadline = Date.now() + maxWaitMs;
+  while (Date.now() < deadline) {
+    if (await probeHealth(serverUrl)) return true;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return false;
+}
+
+function allocateFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const addr = srv.address();
+      const port = addr && typeof addr === "object" ? addr.port : 0;
+      srv.close((err) => (err ? reject(err) : resolve(port)));
+    });
+  });
+}
+
+function resolveRuntimeConfig() {
+  const distEntry = path.join(ROOT_DIR, "dist", "server.js");
+  const tsEntry = path.join(ROOT_DIR, "src", "server.ts");
+  const useCompiled = fs.existsSync(distEntry);
+  const cacheDir = app.isPackaged
+    ? path.join(app.getPath("userData"), ".veriq_cache")
+    : path.join(ROOT_DIR, ".veriq_cache");
+
+  let demoWorkspaceDir = path.join(ROOT_DIR, "demo_repo");
+  if (app.isPackaged) {
+    const writableDemo = path.join(app.getPath("userData"), "demo_repo");
+    const bundledDemo = path.join(ROOT_DIR, "demo_repo");
+    try {
+      if (!fs.existsSync(writableDemo) && fs.existsSync(bundledDemo)) {
+        fs.cpSync(bundledDemo, writableDemo, { recursive: true });
+      }
+      if (fs.existsSync(writableDemo)) {
+        demoWorkspaceDir = writableDemo;
+      }
+    } catch {
+      // Fallback to bundled demo_repo if copy fails
+    }
+  }
+
+  let runtimePath = process.env.PATH || "";
+  if (process.platform === "darwin") {
+    const macExtras = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "/usr/bin", "/bin"];
+    const parts = runtimePath.split(":").filter(Boolean);
+    for (const extra of macExtras) {
+      if (!parts.includes(extra)) parts.unshift(extra);
+    }
+    runtimePath = parts.join(":");
+  }
+
+  return {
+    distEntry,
+    tsEntry,
+    useCompiled,
+    cacheDir,
+    demoWorkspaceDir,
+    runtimePath,
+    envFilePath: getEnvFilePath(),
+  };
+}
+
+async function startEmbeddedServer(cfg) {
+  if (embeddedServerStarted && cachedServerUrl) {
+    if (await waitForServerReady(cachedServerUrl, 3000)) {
+      return cachedServerUrl;
+    }
+  }
+  const freePort = Number(process.env.VERIQ_DESKTOP_PORT || "0") || (await allocateFreePort());
+  process.env.PATH = cfg.runtimePath;
+  process.env.HOST = "127.0.0.1";
+  process.env.PORT = String(freePort);
+  process.env.VERIQ_CACHE_DIR = cfg.cacheDir;
+  process.env.VERIQ_ENV_FILE_PATH = cfg.envFilePath;
+  if (fs.existsSync(cfg.demoWorkspaceDir)) {
+    process.env.VERIQ_DEFAULT_WORKSPACE = cfg.demoWorkspaceDir;
+  }
+  process.chdir(ROOT_DIR);
+  await import(pathToFileURL(cfg.distEntry).href);
+  embeddedServerStarted = true;
+  const fallbackUrl = `http://127.0.0.1:${freePort}`;
+  const ready = await waitForServerReady(fallbackUrl, 10000);
+  if (!ready) {
+    throw new Error(`Embedded server did not respond at ${fallbackUrl}`);
+  }
+  cachedServerUrl = fallbackUrl;
+  return fallbackUrl;
+}
+
 function startVeriqServer() {
-  if (cachedServerUrl && serverProc && !serverProc.killed) {
+  if (cachedServerUrl && (embeddedServerStarted || (serverProc && !serverProc.killed))) {
     return Promise.resolve(cachedServerUrl);
   }
+  const cfg = resolveRuntimeConfig();
+
   return new Promise((resolve, reject) => {
-    const distEntry = path.join(ROOT_DIR, "dist", "server.js");
-    const tsEntry = path.join(ROOT_DIR, "src", "server.ts");
-    const useCompiled = fs.existsSync(distEntry);
-
-    const cmd = useCompiled ? process.execPath : process.platform === "win32" ? "npx.cmd" : "npx";
-    const args = useCompiled ? [distEntry] : ["tsx", tsEntry];
-    const cacheDir = app.isPackaged
-      ? path.join(app.getPath("userData"), ".veriq_cache")
-      : path.join(ROOT_DIR, ".veriq_cache");
-
-    let demoWorkspaceDir = path.join(ROOT_DIR, "demo_repo");
-    if (app.isPackaged) {
-      const writableDemo = path.join(app.getPath("userData"), "demo_repo");
-      const bundledDemo = path.join(ROOT_DIR, "demo_repo");
-      try {
-        if (!fs.existsSync(writableDemo) && fs.existsSync(bundledDemo)) {
-          fs.cpSync(bundledDemo, writableDemo, { recursive: true });
-        }
-        if (fs.existsSync(writableDemo)) {
-          demoWorkspaceDir = writableDemo;
-        }
-      } catch {
-        // Fallback to bundled demo_repo if copy fails
-      }
-    }
-
-    let runtimePath = process.env.PATH || "";
-    if (process.platform === "darwin") {
-      const macExtras = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin", "/usr/bin", "/bin"];
-      const parts = runtimePath.split(":").filter(Boolean);
-      for (const extra of macExtras) {
-        if (!parts.includes(extra)) parts.unshift(extra);
-      }
-      runtimePath = parts.join(":");
-    }
-
-    const envFilePath = getEnvFilePath();
+    const cmd = cfg.useCompiled ? process.execPath : process.platform === "win32" ? "npx.cmd" : "npx";
+    const args = cfg.useCompiled ? [cfg.distEntry] : ["tsx", cfg.tsEntry];
 
     const env = {
       ...process.env,
-      PATH: runtimePath,
+      PATH: cfg.runtimePath,
       HOST: "127.0.0.1",
       PORT: process.env.VERIQ_DESKTOP_PORT || "0",
-      VERIQ_CACHE_DIR: cacheDir,
-      VERIQ_ENV_FILE_PATH: envFilePath,
-      ...(fs.existsSync(demoWorkspaceDir) ? { VERIQ_DEFAULT_WORKSPACE: demoWorkspaceDir } : {}),
-      ...(useCompiled ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
+      VERIQ_CACHE_DIR: cfg.cacheDir,
+      VERIQ_ENV_FILE_PATH: cfg.envFilePath,
+      ...(fs.existsSync(cfg.demoWorkspaceDir) ? { VERIQ_DEFAULT_WORKSPACE: cfg.demoWorkspaceDir } : {}),
+      ...(cfg.useCompiled ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
     };
 
-    serverProc = spawn(cmd, args, {
-      cwd: ROOT_DIR,
-      env,
-      shell: process.platform === "win32" && !useCompiled,
-      windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    try {
+      serverProc = spawn(cmd, args, {
+        cwd: ROOT_DIR,
+        env,
+        shell: process.platform === "win32" && !cfg.useCompiled,
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (spawnErr) {
+      if (cfg.useCompiled) {
+        startEmbeddedServer(cfg).then(resolve, reject);
+        return;
+      }
+      reject(spawnErr);
+      return;
+    }
 
     let settled = false;
+    let stdoutBuf = "";
     let stderrBuf = "";
-    const timeout = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        reject(new Error("Timed out waiting for Veriq local server to start.\n" + stderrBuf));
+    const finishFallbackOrReject = (reason) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      try {
+        if (serverProc && !serverProc.killed) serverProc.kill();
+      } catch {}
+      if (cfg.useCompiled) {
+        startEmbeddedServer(cfg).then(resolve, (embErr) => {
+          reject(new Error(`${reason}\n\nEmbedded fallback error: ${embErr.message}\n${stderrBuf}`));
+        });
+      } else {
+        reject(new Error(`${reason}\n${stderrBuf}`));
       }
-    }, 20000);
+    };
+
+    const timeout = setTimeout(() => {
+      finishFallbackOrReject("Timed out waiting for Veriq local server to start.");
+    }, 15000);
+
+    serverProc.on("error", (err) => {
+      finishFallbackOrReject(`Failed to spawn Veriq local server: ${err.message}`);
+    });
 
     serverProc.stdout.on("data", (chunk) => {
-      const text = chunk.toString("utf8");
-      const match = text.match(/Serving workspace editor at (http:\/\/[^\s]+)/);
+      stdoutBuf += chunk.toString("utf8");
+      const match = stdoutBuf.match(/Serving workspace editor at (http:\/\/[^\s\r\n]+)/);
       if (match && !settled) {
+        let candidateUrl = match[1].replace("http://0.0.0.0:", "http://127.0.0.1:");
         settled = true;
         clearTimeout(timeout);
-        cachedServerUrl = match[1];
-        resolve(match[1]);
+        waitForServerReady(candidateUrl, 8000).then((ok) => {
+          if (ok) {
+            cachedServerUrl = candidateUrl;
+            resolve(candidateUrl);
+          } else if (cfg.useCompiled) {
+            startEmbeddedServer(cfg).then(resolve, reject);
+          } else {
+            reject(new Error(`Veriq server bound ${candidateUrl} but health check failed.\n${stderrBuf}`));
+          }
+        });
       }
     });
 
@@ -110,11 +228,7 @@ function startVeriqServer() {
 
     serverProc.on("exit", (code) => {
       cachedServerUrl = null;
-      if (!settled) {
-        settled = true;
-        clearTimeout(timeout);
-        reject(new Error(`Veriq server exited early (code ${code}).\n${stderrBuf}`));
-      }
+      finishFallbackOrReject(`Veriq server exited early (code ${code}).`);
     });
   });
 }
@@ -268,7 +382,22 @@ async function createWindow() {
     return { action: "deny" };
   });
 
-  await mainWindow.loadURL(serverUrl);
+  await mainWindow.webContents.session.setProxy({ mode: "direct" }).catch(() => {});
+
+  let lastLoadErr = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      await mainWindow.loadURL(serverUrl);
+      lastLoadErr = null;
+      break;
+    } catch (err) {
+      lastLoadErr = err;
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  }
+  if (lastLoadErr) {
+    throw lastLoadErr;
+  }
 }
 
 ipcMain.handle("veriq:open-folder", async () => {

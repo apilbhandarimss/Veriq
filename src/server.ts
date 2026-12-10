@@ -547,21 +547,10 @@ function getOrStartInitialReport(): Promise<ReviewReport> {
   if (initialScanPromise) {
     return initialScanPromise;
   }
-  const savedModel = sessionStore.get().selectedModelId;
-  const preferredModel = savedModel && modelRegistry.get(savedModel) ? savedModel : "mock-default";
-  initialScanPromise = runReviewTask({ targetPath: active.key, modelId: preferredModel })
+  initialScanPromise = runReviewTask({ targetPath: active.key, modelId: "mock-default" })
     .then((report) => {
       sessionStore.saveReport(active.key, report);
       return report;
-    })
-    .catch(async (err) => {
-      if (preferredModel !== "mock-default") {
-        const fallback = await runReviewTask({ targetPath: active.key, modelId: "mock-default" });
-        fallback.llm_error = err instanceof Error ? err.message : String(err);
-        sessionStore.saveReport(active.key, fallback);
-        return fallback;
-      }
-      throw err;
     })
     .finally(() => {
       initialScanPromise = null;
