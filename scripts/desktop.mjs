@@ -31,6 +31,26 @@ function ensureRootDeps() {
   }
 }
 
+function runWithRetry(cmd, args, cwd = ROOT, extraEnv = {}, maxAttempts = 3) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const res = spawnSync(cmd, args, {
+      cwd,
+      stdio: "inherit",
+      shell: isWin,
+      env: { ...process.env, ...extraEnv },
+    });
+    if (res.status === 0) return true;
+    if (attempt < maxAttempts) {
+      console.log(`[Veriq Desktop] Attempt ${attempt}/${maxAttempts} failed; retrying in 2s...`);
+      const until = Date.now() + 2000;
+      while (Date.now() < until) {
+        // brief synchronous backoff
+      }
+    }
+  }
+  return false;
+}
+
 function ensureElectronDeps() {
   const electronBin = path.join(ELECTRON_DIR, "node_modules", ".bin", isWin ? "electron.cmd" : "electron");
   const builderBin = path.join(ELECTRON_DIR, "node_modules", ".bin", isWin ? "electron-builder.cmd" : "electron-builder");
@@ -38,6 +58,12 @@ function ensureElectronDeps() {
   if (!fs.existsSync(electronBin) || !fs.existsSync(builderBin) || !fs.existsSync(rceditPkg)) {
     console.log("[Veriq Desktop] Installing Electron desktop dependencies...");
     run(npmCmd, ["install"], ELECTRON_DIR);
+  }
+  const electronDistDir = path.join(ELECTRON_DIR, "node_modules", "electron", "dist");
+  const electronInstallScript = path.join(ELECTRON_DIR, "node_modules", "electron", "install.js");
+  if (!fs.existsSync(electronDistDir) && fs.existsSync(electronInstallScript)) {
+    console.log("[Veriq Desktop] Completing Electron binary extraction...");
+    run("node", [electronInstallScript], ELECTRON_DIR);
   }
 }
 
@@ -63,9 +89,21 @@ function stagePackagedRuntime() {
   run(npmCmd, ["install", "--omit=dev", "--no-audit", "--no-fund"], STAGE_DIR);
 }
 
+function getElectronDistArgs() {
+  const electronDistDir = path.join(ELECTRON_DIR, "node_modules", "electron", "dist");
+  return fs.existsSync(electronDistDir) ? [`-c.electronDist=${electronDistDir}`] : [];
+}
+
 const mode = process.argv[2] || "run";
 ensureRootDeps();
 ensureElectronDeps();
+
+const ebBin = path.join(ELECTRON_DIR, "node_modules", ".bin", isWin ? "electron-builder.cmd" : "electron-builder");
+const distArgs = getElectronDistArgs();
+const builderEnv = {
+  CSC_IDENTITY_AUTO_DISCOVERY: "false",
+  ...(process.platform === "linux" ? { ELECTRON_BUILDER_ALLOW_UNRESOLVED_DEPENDENCIES: "true" } : {}),
+};
 
 if (mode === "build") {
   console.log("[Veriq Desktop] Building TypeScript server & offline CSS...");
@@ -73,20 +111,28 @@ if (mode === "build") {
   run("node", ["scripts/generate-icons.mjs"], ROOT);
   stagePackagedRuntime();
   console.log("[Veriq Desktop] Packaging unpacked desktop app (dist-desktop/)...");
-  run(npmCmd, ["run", "dist"], ELECTRON_DIR, { CSC_IDENTITY_AUTO_DISCOVERY: "false" });
+  run(ebBin, ["--dir", ...distArgs], ELECTRON_DIR, builderEnv);
 } else if (mode === "installer") {
   console.log("[Veriq Desktop] Building TypeScript server & offline CSS...");
   run(npmCmd, ["run", "build"], ROOT);
   run("node", ["scripts/generate-icons.mjs"], ROOT);
   stagePackagedRuntime();
   console.log("[Veriq Desktop] Building Setup installer (dist-desktop/)...");
-  const ebBin = path.join(ELECTRON_DIR, "node_modules", ".bin", isWin ? "electron-builder.cmd" : "electron-builder");
   const ebArgs = isWin
-    ? ["--win", "nsis"]
+    ? ["--win", "nsis", ...distArgs]
     : process.platform === "darwin"
-    ? ["--mac", "dmg", "zip"]
-    : ["--linux", "AppImage"];
-  run(ebBin, ebArgs, ELECTRON_DIR, { CSC_IDENTITY_AUTO_DISCOVERY: "false" });
+    ? ["--mac", "dmg", "zip", ...distArgs]
+    : ["--linux", "AppImage", ...distArgs];
+
+  const ok = runWithRetry(ebBin, ebArgs, ELECTRON_DIR, builderEnv, 3);
+  if (!ok) {
+    if (process.platform === "linux") {
+      console.log("[Veriq Desktop] AppImage tool download failed; falling back to portable tar.gz + unpacked Linux bundle...");
+      run(ebBin, ["--linux", "tar.gz", "dir", ...distArgs], ELECTRON_DIR, builderEnv);
+    } else {
+      process.exit(1);
+    }
+  }
 } else {
   console.log("[Veriq Desktop] Building offline CSS & launching Electron...");
   run(npmCmd, ["run", "build"], ROOT);
