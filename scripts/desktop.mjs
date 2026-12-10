@@ -51,19 +51,35 @@ function runWithRetry(cmd, args, cwd = ROOT, extraEnv = {}, maxAttempts = 3) {
   return false;
 }
 
+const MIRROR_ENV = {
+  ELECTRON_MIRROR: process.env.ELECTRON_MIRROR || "https://npmmirror.com/mirrors/electron/",
+  ELECTRON_BUILDER_BINARIES_MIRROR:
+    process.env.ELECTRON_BUILDER_BINARIES_MIRROR || "https://npmmirror.com/mirrors/electron-builder-binaries/",
+};
+
 function ensureElectronDeps() {
   const electronBin = path.join(ELECTRON_DIR, "node_modules", ".bin", isWin ? "electron.cmd" : "electron");
   const builderBin = path.join(ELECTRON_DIR, "node_modules", ".bin", isWin ? "electron-builder.cmd" : "electron-builder");
   const rceditPkg = path.join(ELECTRON_DIR, "node_modules", "rcedit", "package.json");
   if (!fs.existsSync(electronBin) || !fs.existsSync(builderBin) || !fs.existsSync(rceditPkg)) {
     console.log("[Veriq Desktop] Installing Electron desktop dependencies...");
-    run(npmCmd, ["install"], ELECTRON_DIR);
+    const installed = runWithRetry(npmCmd, ["install"], ELECTRON_DIR, {}, 2);
+    if (!installed) {
+      console.log("[Veriq Desktop] Direct GitHub download failed; retrying Electron install via mirror...");
+      run(npmCmd, ["install"], ELECTRON_DIR, MIRROR_ENV);
+    }
   }
   const electronDistDir = path.join(ELECTRON_DIR, "node_modules", "electron", "dist");
   const electronInstallScript = path.join(ELECTRON_DIR, "node_modules", "electron", "install.js");
   if (!fs.existsSync(electronDistDir) && fs.existsSync(electronInstallScript)) {
     console.log("[Veriq Desktop] Completing Electron binary extraction...");
-    run("node", [electronInstallScript], ELECTRON_DIR);
+    const extracted = runWithRetry("node", [electronInstallScript], ELECTRON_DIR, {}, 2);
+    if (!extracted) {
+      console.log("[Veriq Desktop] GitHub Electron binary download reset; downloading via Electron mirror...");
+      if (!runWithRetry("node", [electronInstallScript], ELECTRON_DIR, MIRROR_ENV, 3)) {
+        process.exit(1);
+      }
+    }
   }
 }
 
@@ -124,11 +140,15 @@ if (mode === "build") {
     ? ["--mac", "dmg", "zip", ...distArgs]
     : ["--linux", "AppImage", ...distArgs];
 
-  const ok = runWithRetry(ebBin, ebArgs, ELECTRON_DIR, builderEnv, 3);
+  let ok = runWithRetry(ebBin, ebArgs, ELECTRON_DIR, builderEnv, 2);
+  if (!ok) {
+    console.log("[Veriq Desktop] Retrying installer packaging with binary mirror...");
+    ok = runWithRetry(ebBin, ebArgs, ELECTRON_DIR, { ...builderEnv, ...MIRROR_ENV }, 2);
+  }
   if (!ok) {
     if (process.platform === "linux") {
       console.log("[Veriq Desktop] AppImage tool download failed; falling back to portable tar.gz + unpacked Linux bundle...");
-      run(ebBin, ["--linux", "tar.gz", "dir", ...distArgs], ELECTRON_DIR, builderEnv);
+      run(ebBin, ["--linux", "tar.gz", "dir", ...distArgs], ELECTRON_DIR, { ...builderEnv, ...MIRROR_ENV });
     } else {
       process.exit(1);
     }
