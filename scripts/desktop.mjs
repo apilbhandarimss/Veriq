@@ -57,6 +57,26 @@ const MIRROR_ENV = {
     process.env.ELECTRON_BUILDER_BINARIES_MIRROR || "https://npmmirror.com/mirrors/electron-builder-binaries/",
 };
 
+function getElectronBinaryPath() {
+  const distDir = path.join(ELECTRON_DIR, "node_modules", "electron", "dist");
+  if (process.platform === "win32") return path.join(distDir, "electron.exe");
+  if (process.platform === "darwin") return path.join(distDir, "Electron.app", "Contents", "MacOS", "Electron");
+  return path.join(distDir, "electron");
+}
+
+function isElectronInstalled() {
+  const pathTxt = path.join(ELECTRON_DIR, "node_modules", "electron", "path.txt");
+  const binPath = getElectronBinaryPath();
+  return fs.existsSync(pathTxt) && fs.existsSync(binPath);
+}
+
+function cleanPartialElectronDist() {
+  const electronDistDir = path.join(ELECTRON_DIR, "node_modules", "electron", "dist");
+  const pathTxt = path.join(ELECTRON_DIR, "node_modules", "electron", "path.txt");
+  fs.rmSync(electronDistDir, { recursive: true, force: true });
+  fs.rmSync(pathTxt, { force: true });
+}
+
 function ensureElectronDeps() {
   const electronBin = path.join(ELECTRON_DIR, "node_modules", ".bin", isWin ? "electron.cmd" : "electron");
   const builderBin = path.join(ELECTRON_DIR, "node_modules", ".bin", isWin ? "electron-builder.cmd" : "electron-builder");
@@ -69,14 +89,17 @@ function ensureElectronDeps() {
       run(npmCmd, ["install"], ELECTRON_DIR, MIRROR_ENV);
     }
   }
-  const electronDistDir = path.join(ELECTRON_DIR, "node_modules", "electron", "dist");
   const electronInstallScript = path.join(ELECTRON_DIR, "node_modules", "electron", "install.js");
-  if (!fs.existsSync(electronDistDir) && fs.existsSync(electronInstallScript)) {
+  if (!isElectronInstalled() && fs.existsSync(electronInstallScript)) {
     console.log("[Veriq Desktop] Completing Electron binary extraction...");
-    const extracted = runWithRetry("node", [electronInstallScript], ELECTRON_DIR, {}, 2);
+    cleanPartialElectronDist();
+    let extracted = runWithRetry("node", [electronInstallScript], ELECTRON_DIR, {}, 2) && isElectronInstalled();
     if (!extracted) {
-      console.log("[Veriq Desktop] GitHub Electron binary download reset; downloading via Electron mirror...");
-      if (!runWithRetry("node", [electronInstallScript], ELECTRON_DIR, MIRROR_ENV, 3)) {
+      console.log("[Veriq Desktop] GitHub Electron binary incomplete or reset; downloading via Electron mirror...");
+      cleanPartialElectronDist();
+      extracted = runWithRetry("node", [electronInstallScript], ELECTRON_DIR, MIRROR_ENV, 3) && isElectronInstalled();
+      if (!extracted) {
+        console.error(`[Veriq Desktop] Electron binary missing at ${getElectronBinaryPath()} after extraction.`);
         process.exit(1);
       }
     }
@@ -107,7 +130,7 @@ function stagePackagedRuntime() {
 
 function getElectronDistArgs() {
   const electronDistDir = path.join(ELECTRON_DIR, "node_modules", "electron", "dist");
-  return fs.existsSync(electronDistDir) ? [`-c.electronDist=${electronDistDir}`] : [];
+  return isElectronInstalled() ? [`-c.electronDist=${electronDistDir}`] : [];
 }
 
 const mode = process.argv[2] || "run";
