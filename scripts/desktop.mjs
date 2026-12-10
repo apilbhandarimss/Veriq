@@ -136,18 +136,55 @@ async function downloadFileWithHash(url, destPath) {
 }
 
 async function extractElectronZip(zipPath, distDir) {
-  const extractZipPkg = path.join(ELECTRON_DIR, "node_modules", "extract-zip", "index.js");
-  if (fs.existsSync(extractZipPkg)) {
+  if (!isWin) {
+    for (const [cmd, args] of [
+      ["unzip", ["-oq", zipPath, "-d", distDir]],
+      ["bsdtar", ["-xf", zipPath, "-C", distDir]],
+    ]) {
+      const res = spawnSync(cmd, args, { stdio: "inherit" });
+      if (res.status === 0) return;
+    }
+  }
+
+  const sevenZipPkg = path.join(ELECTRON_DIR, "node_modules", "7zip-bin", "index.js");
+  if (fs.existsSync(sevenZipPkg)) {
     const req = createRequire(import.meta.url);
-    const extract = req(extractZipPkg);
-    await extract(zipPath, { dir: distDir });
+    const { path7za } = req(sevenZipPkg);
+    if (path7za && fs.existsSync(path7za)) {
+      if (!isWin) {
+        try {
+          fs.chmodSync(path7za, 0o755);
+        } catch {
+          // ignore
+        }
+      }
+      const res = spawnSync(path7za, ["x", "-y", `-o${distDir}`, zipPath], { stdio: "inherit" });
+      if (res.status === 0) return;
+    }
+  }
+
+  if (isWin) {
+    const tarRes = spawnSync("tar", ["-xf", zipPath, "-C", distDir], { stdio: "inherit" });
+    if (tarRes.status === 0) return;
+    const psCmd = `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${distDir.replace(/'/g, "''")}' -Force`;
+    const psRes = spawnSync("powershell", ["-NoProfile", "-Command", psCmd], { stdio: "inherit" });
+    if (psRes.status === 0) return;
+  }
+
+  const pyRes = spawnSync("python3", ["-m", "zipfile", "-e", zipPath, distDir], { stdio: "inherit" });
+  if (pyRes.status === 0) {
+    if (!isWin) {
+      for (const binName of ["electron", "chrome-sandbox", "chrome_crashpad_handler"]) {
+        const p = path.join(distDir, binName);
+        if (fs.existsSync(p)) {
+          fs.chmodSync(p, binName === "chrome-sandbox" ? 0o4755 : 0o755);
+        }
+      }
+    }
     return;
   }
-  if (!isWin) {
-    const res = spawnSync("unzip", ["-oq", zipPath, "-d", distDir], { stdio: "inherit" });
-    if (res.status === 0) return;
-  }
-  throw new Error("No zip extractor available (extract-zip or unzip not found)");
+
+  throw new Error("No zip extractor succeeded (tried unzip, bsdtar, 7zip-bin, tar/powershell, python3)");
 }
 
 async function downloadAndExtractElectronDirectly() {
@@ -234,19 +271,14 @@ async function ensureElectronDeps() {
       run(npmCmd, ["install"], ELECTRON_DIR, MIRROR_ENV);
     }
   }
-  const electronInstallScript = path.join(ELECTRON_DIR, "node_modules", "electron", "install.js");
-  if (!isElectronInstalled() && fs.existsSync(electronInstallScript)) {
-    console.log("[Veriq Desktop] Completing Electron binary extraction...");
+  const electronPkgJson = path.join(ELECTRON_DIR, "node_modules", "electron", "package.json");
+  if (!isElectronInstalled() && fs.existsSync(electronPkgJson)) {
+    console.log("[Veriq Desktop] Downloading & extracting Electron binary...");
     cleanPartialElectronDist();
-    runWithRetry("node", [electronInstallScript], ELECTRON_DIR, {}, 1);
-    if (!isElectronInstalled()) {
-      console.log("[Veriq Desktop] Electron installer did not produce binary; switching to direct mirror download...");
-      cleanPartialElectronDist();
-      const ok = await downloadAndExtractElectronDirectly();
-      if (!ok || !isElectronInstalled()) {
-        console.error(`[Veriq Desktop] Electron binary missing at ${getElectronBinaryPath()} after all download attempts.`);
-        process.exit(1);
-      }
+    const ok = await downloadAndExtractElectronDirectly();
+    if (!ok || !isElectronInstalled()) {
+      console.error(`[Veriq Desktop] Electron binary missing at ${getElectronBinaryPath()} after all download attempts.`);
+      process.exit(1);
     }
   }
 }
@@ -308,7 +340,7 @@ if (mode === "build") {
     ? ["--mac", "dmg", "zip", ...distArgs]
     : ["--linux", "AppImage", ...distArgs];
 
-  let ok = runWithRetry(ebBin, ebArgs, ELECTRON_DIR, builderEnv, 2);
+  let ok = runWithRetry(ebBin, ebArgs, ELECTRON_DIR, builderEnv, 1);
   if (!ok) {
     console.log("[Veriq Desktop] Retrying installer packaging with binary mirror...");
     ok = runWithRetry(ebBin, ebArgs, ELECTRON_DIR, { ...builderEnv, ...MIRROR_ENV }, 2);
