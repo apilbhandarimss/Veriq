@@ -1,2368 +1,380 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Veriq — Lightweight Open-Source Code Editor &amp; Reviewer (Beta)</title>
-  <meta name="description" content="Tired of VS Code telemetry, slop code, and paying for code review tools? Veriq pairs your compiler, deterministic local rules, documentation, Open VSX extensions, and the AI you already own." />
-  <meta property="og:title" content="Veriq — Lightweight Open-Source Code Editor &amp; Reviewer (Beta)" />
-  <meta property="og:description" content="Lightweight code editor with local and API AI support, $0-token local static evaluators, and Open VSX extensions." />
-  <meta property="og:type" content="website" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <style>
-    :root {
-      --bg-canvas: #09090b;
-      --bg-surface: #101014;
-      --bg-elevated: #17171d;
-      --border-hairline: rgba(255, 255, 255, 0.085);
-      --border-strong: rgba(255, 255, 255, 0.165);
-      --text-main: #f4f4f5;
-      --text-sub: #a1a1aa;
-      --text-muted: #71717a;
-      --accent-cta: #fafafa;
-      --accent-cta-ink: #09090b;
-      --warn-amber: #f59e0b;
-      --crit-red: #ef4444;
-      --ok-emerald: #10b981;
-      --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-      --font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
-      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-    }
-
-    *, *::before, *::after {
-      box-sizing: border-box;
-    }
-
-    html {
-      scroll-behavior: smooth;
-      background-color: var(--bg-canvas);
-      color: var(--text-main);
-      font-family: var(--font-body);
-      -webkit-font-smoothing: antialiased;
-      text-rendering: optimizeLegibility;
-      overflow-x: clip;
-    }
-
-    body {
-      margin: 0;
-      background-color: var(--bg-canvas);
-      color: var(--text-main);
-      line-height: 1.65;
-      font-size: 16px;
-      overflow-x: clip;
-    }
-
-    a { color: inherit; text-decoration: none; }
-    button { font-family: inherit; cursor: pointer; }
-    code {
-      font-family: var(--font-mono);
-      font-size: 0.875em;
-      color: #e4e4e7;
-    }
-
-    :focus-visible {
-      outline: 2px solid var(--accent-cta);
-      outline-offset: 2px;
-    }
-
-    /* Hairline Scroll Progress */
-    .scroll-progress {
-      position: fixed;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 2px;
-      background: linear-gradient(90deg, rgba(255,255,255,0.45), #ffffff 70%, var(--warn-amber));
-      transform-origin: left center;
-      transform: scaleX(0);
-      z-index: 70;
-      pointer-events: none;
-    }
-
-    /* Right-edge Chapter Slide Navigator */
-    .slide-rail {
-      position: fixed;
-      right: 1.35rem;
-      top: 50%;
-      transform: translateY(-50%);
-      z-index: 45;
-      display: none;
-      flex-direction: column;
-      gap: 0.75rem;
-    }
-    @media (min-width: 1320px) {
-      .slide-rail { display: flex; }
-    }
-    .rail-link {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 0.55rem;
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-      color: var(--text-muted);
-      transition: color 180ms var(--ease-out);
-    }
-    .rail-link .rail-label {
-      opacity: 0;
-      transform: translateX(6px);
-      transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
-      white-space: nowrap;
-    }
-    .rail-link .rail-bar {
-      width: 14px;
-      height: 1.5px;
-      background: rgba(255, 255, 255, 0.22);
-      transition: width 220ms var(--ease-out), background-color 220ms var(--ease-out);
-      transform-origin: right center;
-    }
-    .rail-link:hover .rail-label,
-    .rail-link.is-active .rail-label { opacity: 1; transform: translateX(0); }
-    .rail-link:hover,
-    .rail-link.is-active { color: var(--text-main); }
-    .rail-link.is-active .rail-bar { width: 28px; background: var(--accent-cta); }
-
-    /* Top Bar Contract: Brand wordmark — 4 concise links — 1 primary CTA */
-    .topbar {
-      position: sticky;
-      top: 0;
-      z-index: 50;
-      background: rgba(9, 9, 11, 0.84);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border-bottom: 1px solid var(--border-hairline);
-    }
-    .topbar-inner {
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 0.875rem 1.5rem;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 2rem;
-    }
-    .brand-wordmark {
-      font-family: var(--font-display);
-      font-size: 1.15rem;
-      font-weight: 700;
-      letter-spacing: -0.025em;
-      color: var(--text-main);
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-    .topbar-nav {
-      display: flex;
-      align-items: center;
-      gap: 1.75rem;
-    }
-    .topbar-nav a {
-      font-size: 0.875rem;
-      font-weight: 500;
-      color: var(--text-sub);
-      white-space: nowrap;
-      flex-shrink: 0;
-      position: relative;
-      padding: 0.25rem 0;
-      transition: color 160ms var(--ease-out);
-    }
-    .topbar-nav a::after {
-      content: '';
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      height: 1px;
-      background: var(--text-main);
-      transform: scaleX(0);
-      transform-origin: left center;
-      transition: transform 180ms var(--ease-out);
-    }
-    .topbar-nav a:hover { color: var(--text-main); }
-    .topbar-nav a:hover::after { transform: scaleX(1); }
-
-    .btn-primary {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--accent-cta);
-      color: var(--accent-cta-ink);
-      font-size: 0.875rem;
-      font-weight: 600;
-      padding: 0.5625rem 1.15rem;
-      min-height: 40px;
-      border: 1px solid var(--accent-cta);
-      border-radius: 6px;
-      white-space: nowrap;
-      flex-shrink: 0;
-      transition: transform 160ms var(--ease-out), opacity 160ms var(--ease-out);
-    }
-    .btn-primary:hover { opacity: 0.92; transform: translateY(-1px); }
-
-    .btn-secondary {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      background: rgba(255, 255, 255, 0.02);
-      color: var(--text-main);
-      font-size: 0.875rem;
-      font-weight: 500;
-      padding: 0.5625rem 1.15rem;
-      min-height: 40px;
-      border: 1px solid var(--border-strong);
-      border-radius: 6px;
-      white-space: nowrap;
-      flex-shrink: 0;
-      transition: background-color 160ms var(--ease-out), border-color 160ms var(--ease-out), transform 160ms var(--ease-out);
-    }
-    .btn-secondary:hover {
-      background: var(--bg-elevated);
-      border-color: rgba(255, 255, 255, 0.3);
-      transform: translateY(-1px);
-    }
-
-    .container {
-      max-width: 1200px;
-      margin: 0 auto;
-      padding: 0 1.5rem;
-      position: relative;
-      z-index: 2;
-    }
-
-    section {
-      padding: 6rem 0;
-      border-bottom: 1px solid var(--border-hairline);
-      perspective: 1600px;
-      position: relative;
-    }
-    section:last-of-type { border-bottom: none; }
-
-    .slide-frame {
-      transform-style: preserve-3d;
-      transform-origin: center top;
-      will-change: transform, opacity;
-      transition: transform 140ms linear, opacity 140ms linear;
-    }
-
-    /* Architectural Blueprint Grid Backdrop in Hero Only */
-    .hero-grid-bg {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      background-image:
-        linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-      background-size: 64px 64px;
-      mask-image: radial-gradient(ellipse 80% 70% at 50% 25%, #000 35%, transparent 100%);
-      -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 25%, #000 35%, transparent 100%);
-      z-index: 0;
-    }
-
-    .hero-spotlight {
-      position: absolute;
-      top: -120px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: min(1100px, 100vw);
-      height: 520px;
-      pointer-events: none;
-      background:
-        radial-gradient(ellipse 65% 55% at 50% 35%, rgba(255, 255, 255, 0.06), transparent 70%),
-        radial-gradient(ellipse 40% 35% at 72% 40%, rgba(245, 158, 11, 0.055), transparent 70%);
-      z-index: 0;
-    }
-
-    /* Architectural Corner Registration Crosshairs (+) */
-    .frame-crosshair {
-      position: relative;
-    }
-    .crosshair-mark {
-      position: absolute;
-      width: 11px;
-      height: 11px;
-      pointer-events: none;
-      z-index: 5;
-      opacity: 0.45;
-    }
-    .crosshair-mark::before,
-    .crosshair-mark::after {
-      content: '';
-      position: absolute;
-      background: var(--text-main);
-    }
-    .crosshair-mark::before { top: 5px; left: 0; width: 11px; height: 1px; }
-    .crosshair-mark::after  { left: 5px; top: 0; width: 1px; height: 11px; }
-    .ch-tl { top: -6px; left: -6px; }
-    .ch-tr { top: -6px; right: -6px; }
-    .ch-bl { bottom: -6px; left: -6px; }
-    .ch-br { bottom: -6px; right: -6px; }
-
-    /* Manifesto Hero */
-    .manifesto-section {
-      padding: 4.5rem 0 6rem;
-    }
-
-    .eyebrow-meta {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.625rem;
-      font-family: var(--font-mono);
-      font-size: 0.8125rem;
-      color: var(--text-sub);
-      margin-bottom: 1.75rem;
-    }
-    .eyebrow-meta .sep { color: var(--text-muted); }
-    .beta-note { color: var(--warn-amber); font-weight: 600; }
-
-    .manifesto-stream {
-      max-width: 60rem;
-      margin-top: 4.5rem;
-      padding-top: 3.5rem;
-      border-top: 1px solid var(--border-hairline);
-    }
-
-    .manifesto-line {
-      font-family: var(--font-display);
-      font-size: clamp(1.85rem, 3.8vw, 3.3rem);
-      font-weight: 800;
-      letter-spacing: -0.035em;
-      line-height: 1.14;
-      color: var(--text-muted);
-      margin: 0 0 0.65rem 0;
-      text-wrap: balance;
-      transition: color 360ms var(--ease-out), transform 700ms var(--ease-out), opacity 600ms var(--ease-out);
-    }
-    .manifesto-line.is-active { color: var(--text-main); }
-    .manifesto-line.is-muted-done { color: #a1a1aa; }
-    .manifesto-line.is-visible {
-      transition: color 360ms var(--ease-out), transform 90ms linear, opacity 600ms var(--ease-out);
-    }
-
-    .manifesto-answer {
-      margin-top: 2rem;
-      margin-bottom: 0;
-      font-family: var(--font-display);
-      font-size: clamp(1.3rem, 2.4vw, 1.95rem);
-      font-weight: 600;
-      letter-spacing: -0.02em;
-      line-height: 1.35;
-      color: var(--text-sub);
-      max-width: 54rem;
-      text-wrap: balance;
-    }
-    .manifesto-answer strong {
-      color: #ffffff;
-      font-weight: 700;
-      text-decoration: underline;
-      text-decoration-color: rgba(245, 158, 11, 0.55);
-      text-underline-offset: 5px;
-    }
-
-    .hero-intro {
-      display: grid;
-      grid-template-columns: 1.08fr 0.92fr;
-      gap: 2.5rem;
-      align-items: end;
-    }
-    .hero-title {
-      font-family: var(--font-display);
-      font-size: clamp(2.5rem, 4.6vw, 4.1rem);
-      font-weight: 800;
-      letter-spacing: -0.04em;
-      line-height: 1.03;
-      margin: 0 0 1rem 0;
-      text-wrap: balance;
-    }
-    .hero-lead {
-      font-size: 1.0625rem;
-      color: var(--text-sub);
-      max-width: 40rem;
-      margin: 0;
-      line-height: 1.65;
-    }
-    .hero-actions-block {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 1rem;
-    }
-    .cta-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.75rem;
-    }
-    .typed-cli {
-      font-family: var(--font-mono);
-      font-size: 0.84rem;
-      color: var(--text-sub);
-      background: var(--bg-surface);
-      border: 1px solid var(--border-hairline);
-      border-radius: 6px;
-      padding: 0.6rem 0.9rem;
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      max-width: 100%;
-    }
-    .typed-caret {
-      display: inline-block;
-      width: 7px;
-      height: 1em;
-      background: var(--warn-amber);
-      vertical-align: -2px;
-      animation: blink-caret 1s steps(1) infinite;
-    }
-    @keyframes blink-caret { 50% { opacity: 0; } }
-
-    /* Hero 3D Media Stage with View Switcher */
-    .media-stage {
-      margin-top: 3.25rem;
-      border: 1px solid var(--border-strong);
-      border-radius: 10px;
-      background: var(--bg-surface);
-      overflow: hidden;
-      box-shadow: 0 30px 90px -24px rgba(0, 0, 0, 0.85);
-      transform-style: preserve-3d;
-      will-change: transform;
-      transition: transform 360ms var(--ease-out), border-color 200ms var(--ease-out);
-    }
-    .media-stage-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      padding: 0.65rem 1rem;
-      border-bottom: 1px solid var(--border-hairline);
-      background: #0d0d11;
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      color: var(--text-sub);
-    }
-    .stage-switcher {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
-      padding: 0.2rem;
-      background: #09090c;
-      border: 1px solid var(--border-hairline);
-      border-radius: 6px;
-    }
-    .stage-tab {
-      background: transparent;
-      border: none;
-      color: var(--text-sub);
-      font-family: var(--font-mono);
-      font-size: 0.74rem;
-      padding: 0.35rem 0.7rem;
-      min-height: 30px;
-      border-radius: 4px;
-      white-space: nowrap;
-      transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
-    }
-    .stage-tab.is-active {
-      background: var(--bg-elevated);
-      color: var(--text-main);
-    }
-    .media-frame {
-      position: relative;
-      width: 100%;
-      background: #0b0b0e;
-    }
-    .media-frame img {
-      display: block;
-      width: 100%;
-      height: auto;
-      transition: opacity 240ms var(--ease-out), transform 320ms var(--ease-out);
-    }
-    .media-fallback {
-      display: none;
-      padding: 4rem 2rem;
-      text-align: center;
-      color: var(--text-sub);
-      font-family: var(--font-mono);
-      font-size: 0.875rem;
-    }
-
-    /* Scroll-Scrubbed Dual Capability Crawl Band */
-    .crawl-band {
-      padding: 1.75rem 0;
-      border-bottom: 1px solid var(--border-hairline);
-      background: #0c0c10;
-      overflow: hidden;
-    }
-    .crawl-track {
-      display: flex;
-      align-items: center;
-      gap: 1.5rem;
-      white-space: nowrap;
-      font-family: var(--font-mono);
-      font-size: 0.8125rem;
-      color: var(--text-sub);
-      will-change: transform;
-      padding: 0.28rem 0;
-    }
-    .crawl-track.track-b { color: var(--text-muted); margin-top: 0.3rem; }
-    .crawl-track .c-strong { color: var(--text-main); font-weight: 500; }
-    .crawl-track .c-sep { color: var(--text-muted); }
-
-    /* Section Headers */
-    .section-kicker {
-      font-family: var(--font-mono);
-      font-size: 0.8125rem;
-      color: var(--text-muted);
-      margin-bottom: 0.625rem;
-    }
-    .section-title {
-      font-family: var(--font-display);
-      font-size: clamp(1.85rem, 3.2vw, 2.7rem);
-      font-weight: 700;
-      letter-spacing: -0.03em;
-      line-height: 1.13;
-      margin: 0 0 1rem 0;
-      text-wrap: balance;
-    }
-    .section-desc {
-      color: var(--text-sub);
-      max-width: 48rem;
-      margin: 0 0 2.75rem 0;
-      font-size: 1rem;
-    }
-
-    /* Interactive 3D Layered Architecture Stage */
-    .stack-stage {
-      display: grid;
-      grid-template-columns: 0.95fr 1.05fr;
-      gap: 2.5rem;
-      align-items: center;
-      margin-bottom: 3.5rem;
-    }
-    .slab-deck {
-      display: flex;
-      flex-direction: column;
-      gap: 0.85rem;
-      perspective: 1200px;
-      padding: 0.5rem 0;
-    }
-    .slab-btn {
-      width: 100%;
-      text-align: left;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-hairline);
-      border-radius: 8px;
-      padding: 1.15rem 1.35rem;
-      color: var(--text-sub);
-      transform-style: preserve-3d;
-      transform: perspective(1000px) rotateY(7deg) rotateX(2deg) translateZ(0);
-      transition: transform 320ms var(--ease-out), border-color 220ms var(--ease-out), background-color 220ms var(--ease-out), color 220ms var(--ease-out);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-    }
-    .slab-btn:hover {
-      border-color: var(--border-strong);
-      color: var(--text-main);
-      transform: perspective(1000px) rotateY(3deg) rotateX(1deg) translateZ(14px);
-    }
-    .slab-btn.is-active {
-      background: var(--bg-elevated);
-      border-color: rgba(255, 255, 255, 0.34);
-      color: var(--text-main);
-      transform: perspective(1000px) rotateY(0deg) rotateX(0deg) translateZ(26px) translateX(8px);
-      box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.75);
-    }
-    .slab-meta {
-      font-family: var(--font-mono);
-      font-size: 0.76rem;
-      color: var(--text-muted);
-      white-space: nowrap;
-      font-variant-numeric: tabular-nums;
-    }
-    .slab-btn.is-active .slab-meta { color: var(--warn-amber); }
-    .slab-name {
-      font-family: var(--font-display);
-      font-size: 1.05rem;
-      font-weight: 600;
-      color: inherit;
-      display: block;
-    }
-    .slab-sub {
-      font-size: 0.84rem;
-      color: var(--text-muted);
-      display: block;
-      margin-top: 0.2rem;
-    }
-    .slab-inspector {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-strong);
-      border-radius: 8px;
-      padding: 1.75rem;
-      min-height: 350px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 1.25rem;
-    }
-    .inspector-code {
-      font-family: var(--font-mono);
-      font-size: 0.8rem;
-      line-height: 1.65;
-      background: #0a0a0d;
-      border: 1px solid var(--border-hairline);
-      border-radius: 6px;
-      padding: 1rem 1.1rem;
-      color: #d4d4d8;
-      overflow-x: auto;
-      margin: 0;
-    }
-
-    /* Interactive Line-by-Line Fix Simulator */
-    .fixer-workbench {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-strong);
-      border-radius: 10px;
-      overflow: hidden;
-      margin-bottom: 3rem;
-    }
-    .fixer-toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      padding: 0.9rem 1.25rem;
-      background: #0d0d11;
-      border-bottom: 1px solid var(--border-hairline);
-    }
-    .fixer-file {
-      font-family: var(--font-mono);
-      font-size: 0.8125rem;
-      color: var(--text-main);
-    }
-    .fixer-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .fixer-btn {
-      background: transparent;
-      border: 1px solid var(--border-strong);
-      color: var(--text-main);
-      font-family: var(--font-mono);
-      font-size: 0.76rem;
-      padding: 0.42rem 0.85rem;
-      min-height: 36px;
-      border-radius: 6px;
-      white-space: nowrap;
-      transition: background-color 150ms var(--ease-out), border-color 150ms var(--ease-out), color 150ms var(--ease-out);
-    }
-    .fixer-btn:hover { background: var(--bg-elevated); }
-    .fixer-btn.is-primary {
-      background: var(--accent-cta);
-      color: var(--accent-cta-ink);
-      border-color: var(--accent-cta);
-      font-weight: 600;
-    }
-    .fixer-split {
-      display: grid;
-      grid-template-columns: 1.2fr 0.8fr;
-    }
-    .fixer-code-pane {
-      padding: 1.1rem 0;
-      font-family: var(--font-mono);
-      font-size: 0.8rem;
-      line-height: 1.7;
-      border-right: 1px solid var(--border-hairline);
-      background: #0a0a0d;
-      overflow-x: auto;
-    }
-    .code-line {
-      display: grid;
-      grid-template-columns: 44px 1fr;
-      padding: 0.08rem 1rem 0.08rem 0.5rem;
-      transition: background-color 240ms var(--ease-out), color 240ms var(--ease-out);
-    }
-    .code-ln {
-      text-align: right;
-      padding-right: 0.9rem;
-      color: var(--text-muted);
-      user-select: none;
-      font-variant-numeric: tabular-nums;
-    }
-    .code-line.is-bug {
-      background: rgba(239, 68, 68, 0.13);
-      color: #fca5a5;
-    }
-    .code-line.is-fixed {
-      background: rgba(16, 185, 129, 0.12);
-      color: #a7f3d0;
-    }
-    .fixer-diag-pane {
-      padding: 1.25rem 1.35rem;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 1rem;
-    }
-    .fixer-status {
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      color: var(--text-sub);
-    }
-
-    /* Asymmetric Capabilities & IDE Matrix */
-    .bento-grid {
-      display: grid;
-      grid-template-columns: repeat(12, minmax(0, 1fr));
-      gap: 1.25rem;
-    }
-    .ide-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 1.25rem;
-      margin-top: 2rem;
-    }
-    .surface-card {
-      position: relative;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-hairline);
-      border-radius: 8px;
-      padding: 1.75rem;
-      transform-style: preserve-3d;
-      transition: border-color 180ms var(--ease-out), transform 260ms var(--ease-out);
-    }
-    .surface-card:hover { border-color: var(--border-strong); }
-
-    .tilt-surface {
-      --mx: 50%;
-      --my: 50%;
-      transform-style: preserve-3d;
-      will-change: transform;
-    }
-    .tilt-surface::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-radius: inherit;
-      pointer-events: none;
-      opacity: 0;
-      background: radial-gradient(460px circle at var(--mx) var(--my), rgba(255, 255, 255, 0.075), transparent 55%);
-      transition: opacity 220ms var(--ease-out);
-    }
-    .tilt-surface:hover::after { opacity: 1; }
-    .tilt-surface.is-visible:hover,
-    .tilt-surface:hover {
-      transition: border-color 180ms var(--ease-out), transform 110ms ease-out, opacity 220ms var(--ease-out);
-    }
-
-    .col-7 { grid-column: span 7; }
-    .col-5 { grid-column: span 5; }
-    .col-12 { grid-column: span 12; }
-
-    .card-index {
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      color: var(--text-muted);
-      margin-bottom: 0.75rem;
-      font-variant-numeric: tabular-nums;
-    }
-    .card-title {
-      font-family: var(--font-display);
-      font-size: 1.25rem;
-      font-weight: 600;
-      letter-spacing: -0.015em;
-      margin: 0 0 0.625rem 0;
-      color: var(--text-main);
-    }
-    .card-body {
-      color: var(--text-sub);
-      font-size: 0.95rem;
-      margin: 0;
-      line-height: 1.6;
-    }
-    .rule-list {
-      list-style: none;
-      padding: 0;
-      margin: 1.25rem 0 0 0;
-      border-top: 1px solid var(--border-hairline);
-    }
-    .rule-list li {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 1rem;
-      padding: 0.65rem 0;
-      border-bottom: 1px solid var(--border-hairline);
-      font-size: 0.875rem;
-    }
-    .rule-list li:last-child { border-bottom: none; }
-    .rule-list .r-name { color: var(--text-main); font-weight: 500; }
-    .rule-list .r-cost {
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      color: var(--text-muted);
-      white-space: nowrap;
-      font-variant-numeric: tabular-nums;
-    }
-
-    /* Two-column Open VSX Split */
-    .split-showcase {
-      display: grid;
-      grid-template-columns: 0.9fr 1.1fr;
-      gap: 2.5rem;
-      align-items: stretch;
-      margin-top: 2rem;
-    }
-    .split-copy {
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 1.5rem;
-      padding: 0.5rem 0;
-    }
-    .split-media {
-      border: 1px solid var(--border-strong);
-      border-radius: 8px;
-      background: var(--bg-surface);
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-    }
-    .split-media img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
-    }
-
-    /* Beta & Token Advisory */
-    .advisory-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 1.5rem;
-    }
-    .advisory-box {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-strong);
-      border-radius: 8px;
-      padding: 1.75rem;
-    }
-    .advisory-label {
-      font-family: var(--font-mono);
-      font-size: 0.8125rem;
-      font-weight: 600;
-      color: var(--warn-amber);
-      margin-bottom: 0.625rem;
-    }
-    .mitigation-list {
-      margin: 1rem 0 0 0;
-      padding-left: 1.125rem;
-      color: var(--text-sub);
-      font-size: 0.925rem;
-    }
-    .mitigation-list li + li { margin-top: 0.45rem; }
-
-    /* Real Output Examples */
-    .examples-header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      margin-bottom: 1.5rem;
-    }
-    .segmented {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
-      padding: 0.25rem;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-hairline);
-      border-radius: 8px;
-    }
-    .seg-btn {
-      background: transparent;
-      border: none;
-      color: var(--text-sub);
-      font-size: 0.84rem;
-      font-weight: 500;
-      padding: 0.5rem 0.9rem;
-      min-height: 36px;
-      border-radius: 6px;
-      white-space: nowrap;
-      flex-shrink: 0;
-      transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out);
-    }
-    .seg-btn[aria-selected="true"] { background: var(--bg-elevated); color: var(--text-main); }
-    .seg-btn:hover:not([aria-selected="true"]) { color: var(--text-main); }
-
-    .report-panel {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-hairline);
-      border-radius: 8px;
-      padding: 1.75rem;
-    }
-    .report-meta-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.65rem;
-      font-family: var(--font-mono);
-      font-size: 0.8rem;
-      color: var(--text-sub);
-      padding-bottom: 1.25rem;
-      margin-bottom: 1.5rem;
-      border-bottom: 1px solid var(--border-hairline);
-      font-variant-numeric: tabular-nums;
-    }
-    .sev-high-text { color: #f87171; font-weight: 600; }
-    .sev-crit-text { color: var(--crit-red); font-weight: 600; }
-    .sev-med-text  { color: var(--warn-amber); font-weight: 600; }
-
-    .filter-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.35rem;
-      margin-bottom: 1.25rem;
-    }
-    .filter-btn {
-      background: transparent;
-      border: 1px solid var(--border-hairline);
-      color: var(--text-sub);
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      padding: 0.4rem 0.75rem;
-      min-height: 36px;
-      border-radius: 6px;
-      white-space: nowrap;
-      font-variant-numeric: tabular-nums;
-      transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out), border-color 150ms var(--ease-out);
-    }
-    .filter-btn.is-active {
-      background: var(--accent-cta);
-      color: var(--accent-cta-ink);
-      border-color: var(--accent-cta);
-      font-weight: 600;
-    }
-    .findings-list { display: flex; flex-direction: column; gap: 1rem; }
-    .finding-row { padding: 1.25rem 0; border-bottom: 1px solid var(--border-hairline); }
-    .finding-row:last-child { border-bottom: none; padding-bottom: 0.25rem; }
-    .finding-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.65rem; margin-bottom: 0.4rem; }
-    .finding-sev { font-family: var(--font-mono); font-size: 0.76rem; font-weight: 600; letter-spacing: 0.02em; }
-    .finding-title { font-family: var(--font-display); font-size: 1.05rem; font-weight: 600; color: var(--text-main); }
-    .finding-loc { font-family: var(--font-mono); font-size: 0.78rem; color: var(--text-muted); margin-bottom: 0.6rem; word-break: break-word; }
-    .finding-desc { font-size: 0.925rem; color: var(--text-sub); margin: 0 0 0.75rem 0; }
-    .finding-fix {
-      font-family: var(--font-mono);
-      font-size: 0.8rem;
-      color: #d4d4d8;
-      background: #0b0b0e;
-      border: 1px solid var(--border-hairline);
-      border-radius: 6px;
-      padding: 0.75rem 0.9rem;
-      overflow-x: auto;
-      margin: 0;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-
-    .table-wrap {
-      overflow-x: auto;
-      margin-top: 1.5rem;
-      border: 1px solid var(--border-hairline);
-      border-radius: 6px;
-    }
-    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; text-align: left; }
-    th, td { padding: 0.68rem 0.9rem; border-bottom: 1px solid var(--border-hairline); vertical-align: top; }
-    th { font-family: var(--font-mono); font-size: 0.76rem; color: var(--text-muted); font-weight: 500; background: #0d0d10; }
-    tr:last-child td { border-bottom: none; }
-    td.mono { font-family: var(--font-mono); font-size: 0.79rem; color: var(--text-main); }
-    td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-sub); white-space: nowrap; }
-
-    .subsystems-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 1.25rem;
-      margin: 1.5rem 0 2rem;
-    }
-    .subsystem-item { padding-top: 0.9rem; border-top: 1px solid var(--border-hairline); }
-    .subsystem-item h4 { font-family: var(--font-display); font-size: 1rem; margin: 0 0 0.35rem 0; color: var(--text-main); }
-    .subsystem-item p { font-size: 0.875rem; color: var(--text-sub); margin: 0; }
-
-    /* Desktop Packages & Quickstart */
-    .download-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 1.25rem;
-      margin-bottom: 1.25rem;
-    }
-    .download-card {
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      gap: 1.25rem;
-    }
-    .download-card.is-recommended {
-      border-color: rgba(245, 158, 11, 0.45);
-      background: linear-gradient(180deg, rgba(245, 158, 11, 0.045) 0%, var(--bg-surface) 55%);
-    }
-    .download-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      margin-bottom: 0.5rem;
-    }
-    .download-os {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.55rem;
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      color: var(--text-sub);
-    }
-    .download-tag {
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-      color: var(--warn-amber);
-      border: 1px solid rgba(245, 158, 11, 0.35);
-      background: rgba(245, 158, 11, 0.08);
-      padding: 0.18rem 0.5rem;
-      border-radius: 4px;
-      white-space: nowrap;
-    }
-    .download-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.75rem;
-    }
-    .download-meta-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      padding: 0.9rem 1.25rem;
-      margin-bottom: 2.5rem;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-hairline);
-      border-radius: 8px;
-      font-family: var(--font-mono);
-      font-size: 0.78rem;
-      color: var(--text-sub);
-    }
-    .steps-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
-    .code-block {
-      position: relative;
-      background: #0b0b0e;
-      border: 1px solid var(--border-hairline);
-      border-radius: 6px;
-      padding: 1rem;
-      margin-top: 1rem;
-      font-family: var(--font-mono);
-      font-size: 0.8125rem;
-      line-height: 1.65;
-      color: #e4e4e7;
-      overflow-x: auto;
-    }
-    .code-block pre { margin: 0; font-family: inherit; }
-    .copy-btn {
-      position: absolute;
-      top: 0.6rem;
-      right: 0.6rem;
-      background: var(--bg-elevated);
-      border: 1px solid var(--border-strong);
-      color: var(--text-sub);
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-      padding: 0.25rem 0.55rem;
-      border-radius: 4px;
-      min-height: 28px;
-      transition: color 150ms var(--ease-out), border-color 150ms var(--ease-out);
-    }
-    .copy-btn:hover { color: var(--text-main); border-color: rgba(255, 255, 255, 0.35); }
-
-    .site-footer {
-      border-top: 1px solid var(--border-hairline);
-      padding: 2.5rem 0;
-      color: var(--text-muted);
-      font-size: 0.875rem;
-    }
-    .footer-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.5rem; }
-    .footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem; }
-    .footer-links a:hover { color: var(--text-main); }
-
-    /* 3D Side-Slide & Depth Reveals */
-    .reveal {
-      opacity: 0;
-      transform: perspective(1200px) translate3d(0, 28px, -32px) rotateX(4deg) scale(0.985);
-      transition: opacity 680ms var(--ease-out), transform 760ms var(--ease-out);
-      will-change: transform, opacity;
-    }
-    .reveal-left {
-      opacity: 0;
-      transform: perspective(1200px) translate3d(-76px, 14px, -50px) rotateY(9deg) scale(0.96);
-      transition: opacity 700ms var(--ease-out), transform 840ms var(--ease-out);
-      will-change: transform, opacity;
-    }
-    .reveal-right {
-      opacity: 0;
-      transform: perspective(1200px) translate3d(76px, 14px, -50px) rotateY(-9deg) scale(0.96);
-      transition: opacity 700ms var(--ease-out), transform 840ms var(--ease-out);
-      will-change: transform, opacity;
-    }
-    .reveal-tilt {
-      opacity: 0;
-      transform: perspective(1400px) translate3d(0, 42px, -70px) rotateX(8deg) scale(0.95);
-      transition: opacity 760ms var(--ease-out), transform 880ms var(--ease-out);
-      will-change: transform, opacity;
-    }
-    .reveal.is-visible,
-    .reveal-left.is-visible,
-    .reveal-right.is-visible,
-    .reveal-tilt.is-visible {
-      opacity: 1;
-      transform: perspective(1200px) translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) scale(1);
-    }
-    .delay-1 { transition-delay: 80ms; }
-    .delay-2 { transition-delay: 160ms; }
-    .delay-3 { transition-delay: 240ms; }
-
-    .hidden { display: none !important; }
-
-    @media (max-width: 960px) {
-      .hero-intro,
-      .stack-stage,
-      .fixer-split,
-      .split-showcase,
-      .advisory-grid,
-      .ide-grid,
-      .download-grid,
-      .steps-grid,
-      .subsystems-grid {
-        grid-template-columns: 1fr;
-      }
-      .fixer-code-pane {
-        border-right: none;
-        border-bottom: 1px solid var(--border-hairline);
-      }
-      .col-7, .col-5, .col-12 { grid-column: span 12; }
-      .topbar-nav { display: none; }
-      .slab-btn, .slab-btn.is-active { transform: none; }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      html { scroll-behavior: auto; }
-      .reveal, .reveal-left, .reveal-right, .reveal-tilt {
-        opacity: 1;
-        transform: none;
-        transition: none;
-      }
-      .manifesto-line, .media-stage, .slide-frame, .crawl-track, .slab-btn {
-        transition: none;
-        transform: none !important;
-      }
-      .typed-caret { animation: none; }
-    }
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Veriq — The code editor that doesn't phone home (Beta)</title>
+<meta name="description" content="Veriq: open-source desktop code editor and reviewer. Zero telemetry, $0-token local rules, Open VSX extensions, and the AI you already own." />
+<meta property="og:title" content="Veriq — Delete the telemetry. Keep the editor." />
+<meta property="og:type" content="website" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+:root{--ink:#0c0c0f;--ink2:#141419;--line:#2a2a33;--bone:#efeae0;--dim:#8d8a84;--vio:#a48fff;--tape:#ffd400;--bad:#ff4d4d;--ok:#5cf2a8;--d:'Bricolage Grotesque',system-ui,sans-serif;--m:'IBM Plex Mono',ui-monospace,monospace;--e:cubic-bezier(.16,1,.3,1)}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth;background:var(--ink);color:var(--bone);overflow-x:clip}
+body{font-family:var(--d);font-weight:500;line-height:1.55;overflow-x:clip;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}button{font:inherit;color:inherit;cursor:pointer}
+code{font-family:var(--m);font-size:.88em;color:var(--tape)}
+:focus-visible{outline:2px solid var(--tape);outline-offset:3px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 1.5rem;position:relative}
+section{padding:7rem 0;position:relative}
+#bar{position:fixed;top:0;left:0;height:3px;width:100%;background:var(--tape);transform:scaleX(0);transform-origin:left;z-index:90}
+nav{position:sticky;top:0;z-index:80;background:rgba(12,12,15,.8);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;justify-content:space-between;padding-block:.8rem;gap:1.5rem}
+.logo{font-weight:800;font-size:1.4rem;letter-spacing:-.04em}.logo i{font-style:normal;color:var(--vio)}
+.links{display:flex;gap:1.6rem;font-size:.9rem;color:var(--dim)}.links a:hover{color:var(--bone)}
+.btn{display:inline-flex;align-items:center;gap:.5rem;padding:.75rem 1.3rem;border-radius:999px;border:1.5px solid var(--bone);font-weight:800;font-size:.92rem;background:var(--bone);color:var(--ink);transition:transform .3s var(--e),background .3s,color .3s;will-change:transform}
+.btn:hover{background:var(--tape);border-color:var(--tape)}
+.btn.ghost{background:transparent;color:var(--bone)}.btn.ghost:hover{background:var(--bone);color:var(--ink)}
+.stage{height:340vh;padding:0}
+.pin{position:sticky;top:0;height:100vh;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%}
+.copy{position:absolute;left:0;right:0;bottom:8vh}
+.swap{display:grid}.swap>*{grid-area:1/1;align-self:end}
+.copy h1{font-size:clamp(2.4rem,6vw,5.2rem);line-height:.96;letter-spacing:-.04em;font-weight:800;max-width:13ch}
+.sub{color:var(--dim);font-size:1.1rem;max-width:34rem;margin-top:1rem}.sub b{color:var(--bone)}
+#cb{opacity:0;pointer-events:none}
+.count{position:absolute;top:5.5rem;right:1.5rem;text-align:right;font-family:var(--m);font-size:.78rem;color:var(--dim)}
+.count strong{display:block;font:800 clamp(2rem,5vw,4rem)/1 var(--d);letter-spacing:-.04em;color:var(--bad);font-variant-numeric:tabular-nums}
+.count.zero strong{color:var(--ok)}
+/* hero */
+.hero{padding:5rem 0 4rem;overflow:hidden}
+.tag{font-family:var(--m);font-size:.8rem;color:var(--dim);display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1.6rem}
+.tag b{color:var(--ink);background:var(--tape);padding:.1rem .5rem;border-radius:3px}
+h1{font-size:clamp(2.8rem,8.4vw,6rem);line-height:.94;letter-spacing:-.04em;font-weight:800}
+.ln{display:block;overflow:hidden;padding-bottom:.08em}
+.ln>span{display:inline-block;transform:translateY(110%) rotate(4deg);transition:transform 1.1s var(--e)}
+.go .ln>span{transform:none}.go .ln:nth-child(2)>span{transition-delay:.12s}
+.redact{position:relative;color:var(--bone)}
+.redact::after{content:'';position:absolute;inset:.08em -.05em .02em;background:var(--bone);transform-origin:right;transition:transform 1.2s .9s var(--e)}
+.go .redact::after{transform:scaleX(0)}
+.vio{color:var(--vio)}
+.hero-sub{display:grid;grid-template-columns:1.1fr .9fr;gap:3rem;margin-top:2.5rem;align-items:start}
+.hero-sub p{color:var(--dim);font-size:1.12rem;max-width:34rem}.hero-sub p b{color:var(--bone)}
+.cta{display:flex;gap:.8rem;flex-wrap:wrap;margin-top:1.6rem}
+.term{background:#09090b;border:1px solid var(--line);border-radius:10px;font-family:var(--m);font-size:.76rem;overflow:hidden}
+.term-h{display:flex;justify-content:space-between;padding:.55rem .9rem;border-bottom:1px solid var(--line);color:var(--dim)}
+.term-b{padding:.8rem .9rem;height:178px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:.15rem}
+.term-b div{white-space:nowrap;animation:in .4s var(--e)}
+@keyframes in{from{opacity:0;transform:translateY(8px)}}
+.t-bad{color:var(--bad)}.t-ok{color:var(--ok)}
+.term-f{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line)}
+.term-f div{padding:.7rem .9rem}.term-f div+div{border-left:1px solid var(--line)}
+.term-f small{display:block;color:var(--dim)}.term-f strong{font-size:1.5rem;font-family:var(--d);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.shot{margin-top:4rem;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--ink2);box-shadow:0 40px 100px -30px #000;transform-style:preserve-3d;will-change:transform;transition:transform .5s var(--e)}
+.shot-h{display:flex;flex-wrap:wrap;gap:.8rem;justify-content:space-between;align-items:center;padding:.6rem 1rem;border-bottom:1px solid var(--line);font-family:var(--m);font-size:.76rem;color:var(--dim)}
+.sw{display:flex;gap:.3rem}.sw button{background:none;border:1px solid transparent;border-radius:5px;padding:.3rem .65rem;font:inherit;color:var(--dim);transition:.25s}
+.sw button.on{border-color:var(--line);background:var(--ink);color:var(--bone)}
+.shot img{display:block;width:100%;height:auto;transition:opacity .3s}
+.fb{display:none;padding:4rem 2rem;text-align:center;color:var(--dim);font-family:var(--m)}
+/* caution tape */
+.tapes{padding:0;overflow:hidden;position:relative;height:150px}
+.tape{position:absolute;left:-5%;width:110%;background:var(--tape);color:var(--ink);font-weight:800;font-size:1.25rem;letter-spacing:-.01em;padding:.7rem 0;white-space:nowrap;overflow:hidden;border-block:3px solid var(--ink)}
+.tape.a{top:34px;transform:rotate(-2.2deg)}
+.tape.b{top:58px;transform:rotate(1.6deg);background:var(--bone);z-index:2}
+.tape span{display:inline-block;will-change:transform}
+.tape i{font-style:normal;margin:0 1.3rem;opacity:.5}
+/* heads */
+h2{font-size:clamp(2.2rem,5.4vw,4.6rem);line-height:.96;letter-spacing:-.04em;font-weight:800;max-width:15ch;margin-bottom:1.2rem}
+.lead{color:var(--dim);max-width:40rem;font-size:1.08rem;margin-bottom:3rem}
+.k{font-family:var(--m);font-size:.8rem;color:var(--vio);margin-bottom:1rem}
+/* roast */
+.roast{border-top:1px solid var(--line)}
+.rc{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:2.5rem;align-items:baseline;padding:2.2rem 0;border-bottom:1px solid var(--line);transition:padding .5s var(--e),background .4s}
+.rc:hover{padding-left:1.2rem;background:var(--ink2)}
+.rc h3{font-size:clamp(1.7rem,3.2vw,2.6rem);line-height:1;letter-spacing:-.03em;font-weight:800}
+.rc h3 s{text-decoration-color:var(--bad);text-decoration-thickness:.1em;color:var(--dim)}
+.rc p{color:var(--dim);font-size:.98rem}
+.rc .fix{font-family:var(--m);font-size:.82rem;color:var(--ok)}
+/* stack */
+.stack{display:grid;grid-template-columns:.9fr 1.1fr;gap:2.5rem}
+.tabs{display:flex;flex-direction:column;gap:.6rem}
+.tab{text-align:left;background:none;border:1px solid var(--line);border-radius:10px;padding:1.1rem 1.3rem;position:relative;overflow:hidden;transition:transform .45s var(--e),border-color .3s,background .3s}
+.tab b{display:block;font-size:1.15rem;letter-spacing:-.02em}.tab small{color:var(--dim)}
+.tab em{position:absolute;right:1rem;top:1.1rem;font:normal .74rem var(--m);color:var(--dim)}
+.tab::after{content:'';position:absolute;left:0;bottom:0;height:2px;width:100%;background:var(--vio);transform:scaleX(0);transform-origin:left}
+.tab.on{background:var(--ink2);border-color:#4a4a58;transform:translateX(14px)}
+.tab.on::after{animation:fill 6s linear forwards}
+@keyframes fill{to{transform:scaleX(1)}}
+.insp{background:var(--ink2);border:1px solid var(--line);border-radius:12px;padding:1.8rem;min-height:340px}
+.insp>*{animation:in .5s var(--e)}
+.insp h3{font-size:1.7rem;letter-spacing:-.035em;line-height:1.05;margin:.3rem 0 .8rem}
+.insp p{color:var(--dim);font-size:.95rem}
+pre.c{font-family:var(--m);font-size:.78rem;line-height:1.7;background:#09090b;border:1px solid var(--line);border-radius:8px;padding:1rem;margin-top:1.2rem;overflow-x:auto;color:#d8d4ca}
+/* fixer */
+.fix-demo{margin-top:3rem;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--ink2)}
+.fix-bar{display:flex;flex-wrap:wrap;gap:.6rem;justify-content:space-between;align-items:center;padding:.8rem 1.1rem;border-bottom:1px solid var(--line);font-family:var(--m);font-size:.78rem}
+.fix-bar div{display:flex;gap:.4rem;flex-wrap:wrap}
+.fb2{border:1px solid var(--line);background:none;border-radius:6px;padding:.4rem .8rem;font:inherit;transition:.25s}
+.fb2:hover{background:var(--bone);color:var(--ink)}.fb2.p{background:var(--vio);border-color:var(--vio);color:var(--ink);font-weight:600}
+.fix-body{display:grid;grid-template-columns:1.2fr .8fr}
+.code{padding:1rem 0;font-family:var(--m);font-size:.8rem;background:#09090b;border-right:1px solid var(--line);overflow-x:auto;min-height:230px}
+.cl{display:grid;grid-template-columns:48px 1fr;padding:.12rem 1rem .12rem .4rem;white-space:pre;transition:background .4s,color .4s;animation:in .45s var(--e) backwards}
+.cl span:first-child{color:var(--dim);text-align:right;padding-right:1rem}
+.cl.bug{background:rgba(255,77,77,.14);color:#ffb0b0}.cl.ok{background:rgba(92,242,168,.12);color:#b5ffd9}
+.fix-side{padding:1.4rem;display:flex;flex-direction:column;justify-content:space-between;gap:1rem}
+.fix-side h3{font-size:1.2rem;letter-spacing:-.02em;margin:.3rem 0 .5rem}.fix-side p{color:var(--dim);font-size:.9rem}
+.st{font-family:var(--m);font-size:.76rem;color:var(--dim)}
+/* local rules + extras */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-top:1rem}
+.box{border:1px solid var(--line);border-radius:12px;padding:1.6rem;background:var(--ink2);position:relative;overflow:hidden}
+.box h3{font-size:1.4rem;letter-spacing:-.03em;margin-bottom:.5rem}.box>p{color:var(--dim);font-size:.93rem}
+.box li{list-style:none;display:flex;justify-content:space-between;gap:1rem;padding:.6rem 0;border-top:1px solid var(--line);font-size:.88rem}
+.box ul{margin-top:1rem;padding:0}.box li span:last-child{font-family:var(--m);font-size:.76rem;color:var(--ok);white-space:nowrap}
+/* advisory */
+.warn{border:2px solid var(--tape);border-radius:12px;padding:1.8rem;background:var(--ink2)}
+.warn h3{font-size:1.6rem;letter-spacing:-.03em;margin:.3rem 0 .6rem}.warn p,.warn li{color:var(--dim);font-size:.95rem}.warn ul{padding-left:1.1rem;margin-top:.8rem}
+.warn .k{color:var(--tape)}
+/* report */
+.meta{font-family:var(--m);font-size:.78rem;color:var(--dim);display:flex;flex-wrap:wrap;gap:.4rem 1rem;margin-bottom:1.4rem}.meta b{color:var(--bad)}
+.filters{display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:1rem}
+.filters button{background:none;border:1px solid var(--line);border-radius:999px;padding:.4rem .9rem;font:500 .8rem var(--m);transition:.25s}
+.filters button.on{background:var(--bone);color:var(--ink);border-color:var(--bone)}
+.f{padding:1.2rem 0;border-top:1px solid var(--line);display:grid;grid-template-columns:110px 1fr;gap:1.2rem;animation:in .5s var(--e)}
+.f.hide{display:none}
+.sev{font-family:var(--m);font-size:.78rem;font-weight:600}.CRITICAL{color:var(--bad)}.HIGH{color:#ff9a3d}.MEDIUM{color:var(--tape)}
+.f h3{font-size:1.1rem;letter-spacing:-.02em}.loc{font-family:var(--m);font-size:.74rem;color:var(--dim);margin:.2rem 0 .5rem;word-break:break-word}
+.f p{color:var(--dim);font-size:.92rem}.f pre{font-family:var(--m);font-size:.76rem;white-space:pre-wrap;background:#09090b;border:1px solid var(--line);border-radius:6px;padding:.6rem .8rem;margin-top:.6rem;color:#d8d4ca}
+/* download */
+.dl{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.dl .box.rec{border-color:var(--tape)}
+.dl .box{display:flex;flex-direction:column;gap:1rem;justify-content:space-between}
+.cb{position:relative;font-family:var(--m);font-size:.8rem;background:#09090b;border:1px solid var(--line);border-radius:8px;padding:.9rem;overflow-x:auto}
+.cb pre{margin:0;font:inherit}.cp{position:absolute;right:.5rem;top:.5rem;background:var(--ink2);border:1px solid var(--line);border-radius:4px;padding:.2rem .5rem;font:.7rem var(--m);color:var(--dim)}
+.cp:hover{color:var(--bone)}
+.steps{display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-top:1rem}
+footer{border-top:1px solid var(--line);padding:2.5rem 0;color:var(--dim);font-size:.9rem}
+footer .wrap{display:flex;flex-wrap:wrap;gap:1.2rem;justify-content:space-between}
+footer a:hover{color:var(--bone)}
+.hidden{display:none!important}
+/* reveals: only content, kept light */
+@media(max-width:900px){.rc{grid-template-columns:1fr;gap:.6rem}.links{display:none}.hero-sub,.stack,.fix-body,.two,.dl,.steps{grid-template-columns:1fr}.f{grid-template-columns:1fr;gap:.3rem}.code{border-right:0;border-bottom:1px solid var(--line)}.tab.on{transform:none}section{padding:5rem 0}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.ln>span{transform:none}.redact::after{transform:scaleX(0)}</style>
 </head>
 <body>
-  <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
+<div id="bar"></div>
+<nav><div class="wrap">
+  <a href="#top" class="logo">veriq<i>.</i></a>
+  <div class="links"><a href="#roast">Why leave</a><a href="#stack">How it works</a><a href="#examples">Real output</a><a href="#download">Download</a></div>
+  <a href="#download" class="btn mag">Download</a>
+</div></nav>
 
-  <!-- Right-edge Chapter Slide Navigator -->
-  <aside class="slide-rail" aria-label="Slide navigation">
-    <a href="#philosophy" class="rail-link is-active" data-target="philosophy"><span class="rail-label">00 Manifesto</span><span class="rail-bar"></span></a>
-    <a href="#capabilities" class="rail-link" data-target="capabilities"><span class="rail-label">01 3D Stack &amp; Fixer</span><span class="rail-bar"></span></a>
-    <a href="#advisory" class="rail-link" data-target="advisory"><span class="rail-label">02 Beta &amp; Tokens</span><span class="rail-bar"></span></a>
-    <a href="#examples" class="rail-link" data-target="examples"><span class="rail-label">03 Real Output</span><span class="rail-bar"></span></a>
-    <a href="#download" class="rail-link" data-target="quickstart"><span class="rail-label">04 Download &amp; Setup</span><span class="rail-bar"></span></a>
-  </aside>
-
-  <!-- Top Bar Contract: 3 clean zones -->
-  <header class="topbar">
-    <div class="topbar-inner">
-      <a href="#top" class="brand-wordmark">Veriq</a>
-      <nav class="topbar-nav" aria-label="Primary navigation">
-        <a href="#philosophy">Philosophy</a>
-        <a href="#capabilities">Capabilities</a>
-        <a href="#examples">Examples</a>
-        <a href="#download">Download</a>
-      </nav>
-      <a href="#download" class="btn-primary">Download App</a>
+<main id="top">
+<section class="stage" id="hero">
+  <div class="pin">
+    <canvas id="cv" aria-hidden="true"></canvas>
+    <div class="count"><small id="clab">packets leaving your machine</small><strong id="cnum">0</strong></div>
+    <div class="copy"><div class="wrap swap">
+      <div id="ca"><h1>Your editor is talking about you.</h1><p class="sub">Every keystroke, every crash, every extension. Scroll.</p></div>
+      <div id="cb"><h1>Not this one.</h1><p class="sub"><b>Veriq</b> is a lightweight desktop editor and reviewer. Compiler and local rules first, for $0. The AI you already pay for second. Nothing phones home.</p>
+        <div class="cta"><a href="#download" class="btn mag" id="hero-download-cta">Download desktop app</a><a href="#quickstart-source" class="btn ghost mag">Build from source</a></div></div>
+    </div></div>
+  </div>
+</section>
+<section style="padding:4rem 0 5rem"><div class="wrap">
+<div class="shot" id="shot">
+      <div class="shot-h"><span id="cap">Reviewing demo_repo/database.py · NVIDIA NIM + Secret Shield</span>
+        <div class="sw"><button class="on" data-s="desktop">Desktop</button><button data-s="ide">TheseusShip</button><button data-s="settings">Settings</button></div></div>
+      <img id="shot-img" src="assets/image_134424ce.png" alt="Veriq desktop window with Monaco editor, Problems panel, SQL injection and bare except diagnostics" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.style.display='block'" />
+      <div class="fb">Screenshot missing: assets/image_134424ce.png</div>
     </div>
-  </header>
+</div></section>
 
-  <main id="top">
-    <!-- 1. Architectural Hero & Scroll Manifesto -->
-    <section class="manifesto-section slide-section" id="philosophy">
-      <div class="hero-grid-bg" aria-hidden="true"></div>
-      <div class="hero-spotlight" aria-hidden="true"></div>
+<div class="tapes" aria-hidden="true">
+  <div class="tape a"><span id="ta"></span></div>
+  <div class="tape b"><span id="tb"></span></div>
+</div>
 
-      <div class="container slide-frame">
-        <div class="eyebrow-meta reveal-left">
-          <span class="beta-note">Public Beta</span>
-          <span class="sep" aria-hidden="true">·</span>
-          <span>Linux .AppImage &amp; Windows .exe</span>
-          <span class="sep" aria-hidden="true">·</span>
-          <span>Zero Telemetry</span>
-          <span class="sep" aria-hidden="true">·</span>
-          <span>Direct-on-Disk Editing</span>
-        </div>
+<section id="roast"><div class="wrap">
+  <h2 class="rv">Three things your editor did to you.</h2>
+  <p class="lead rv">Tired of telemetry. Tired of slop code. Tired of paying review-tool money. The best reviewer is the compiler, basic rules and documentation, then AI. The one you already buy separately.</p>
+  <div class="roast">
+    <div class="rc rv"><h3><s>Phones home</s> by default.</h3><p>You opened a text file. Somewhere a dashboard ticked up.</p><div class="fix">Veriq: zero telemetry. Keys stay server-side in your workspace.</div></div>
+    <div class="rc rv" style="transition-delay:.1s"><h3><s>Ships slop,</s> reviews nothing.</h3><p>Autocomplete confidently writes the bare <code>except:</code> for you.</p><div class="fix">Veriq: compiler errors, Secret Shield and rules flag it first. $0 tokens.</div></div>
+    <div class="rc rv" style="transition-delay:.2s"><h3><s>Rents you</s> a reviewer.</h3><p>Another subscription to read code you already paid an AI to write.</p><div class="fix">Veriq: bring Ollama, LM Studio, Gemini or Claude. Zero markup.</div></div>
+  </div>
+</div></section>
 
-        <div class="hero-intro">
-          <div class="reveal-left">
-            <h1 class="hero-title">Introducing Veriq</h1>
-            <p class="hero-lead">
-              A lightweight desktop code editor and review workbench with both local and API AI support, deterministic local evaluators, direct filesystem editing, and Open VSX extensions — available directly as a Linux AppImage and Windows Installer.
-            </p>
-          </div>
-          <div class="hero-actions-block reveal-right delay-1">
-            <div class="cta-row">
-              <a href="#download" class="btn-primary" id="hero-download-cta">Download Desktop App</a>
-              <a href="#quickstart-source" class="btn-secondary">Build from Source</a>
-            </div>
-            <div class="typed-cli" aria-label="Launch command preview">
-              <span>$</span>
-              <span id="typed-command">npm install &amp;&amp; npm run desktop:installer</span>
-              <span class="typed-caret" aria-hidden="true"></span>
-            </div>
-          </div>
-        </div>
+<section id="stack" style="padding-top:2rem"><div class="wrap">
+  <h2 class="rv">Compiler first. AI last.</h2>
+  <p class="lead rv">Four layers, cheapest first. Click one, or let it cycle.</p>
+  <div class="stack">
+    <div class="tabs rv" id="tabs"></div>
+    <div class="insp rv" id="insp"></div>
+  </div>
 
-        <div class="frame-crosshair" style="margin-top: 2.75rem;">
-          <span class="crosshair-mark ch-tl" aria-hidden="true"></span>
-          <span class="crosshair-mark ch-tr" aria-hidden="true"></span>
-          <span class="crosshair-mark ch-bl" aria-hidden="true"></span>
-          <span class="crosshair-mark ch-br" aria-hidden="true"></span>
+  <div class="fix-demo rv" id="fixer">
+    <div class="fix-bar"><span>ui_manager.cpp · lines 12–16</span>
+      <div><button class="fb2" id="b-scan">Scan</button><button class="fb2" id="b-apply">Apply suggestion (0 tokens)</button><button class="fb2 p" id="b-ai">Ask AI to fix (±25 lines)</button><button class="fb2" id="b-reset">Reset</button></div></div>
+    <div class="fix-body"><div class="code" id="code"></div>
+      <div class="fix-side"><div><div class="sev CRITICAL" id="fm">CRITICAL · quality + memory_leak</div><h3 id="ft">Uninitialized access and missing insert</h3><p id="fd"><code>create_text</code> checks an undefined <code>raw_data[0]</code> and returns before adding the component to <code>texts_</code>.</p></div><div class="st" id="fs">Flagged in Problems panel. Ready to fix.</div></div></div>
+  </div>
 
-          <div class="media-stage tilt-surface reveal-tilt" id="hero-media-stage" style="margin-top: 0;">
-            <div class="media-stage-bar">
-              <span id="stage-caption">Veriq Desktop App · Reviewing demo_repo/database.py with NVIDIA NIM &amp; Secret Shield</span>
-              <div class="stage-switcher" role="group" aria-label="Screenshot view switcher">
-                <button class="stage-tab is-active" type="button" data-shot="desktop">Desktop App</button>
-                <button class="stage-tab" type="button" data-shot="ide">TheseusShip Review</button>
-                <button class="stage-tab" type="button" data-shot="settings">Settings &amp; Extensions</button>
-              </div>
-            </div>
-            <div class="media-frame">
-              <img
-                id="hero-stage-img"
-                src="assets/image_134424ce.png"
-                alt="Veriq Desktop application window showing demo_repo/database.py in the Monaco editor, SQL injection and bare except diagnostics, NVIDIA NIM active model, and Secret Shield / Python Essentials findings in the Problems panel"
-                referrerpolicy="no-referrer"
-                onerror="this.style.display='none'; this.nextElementSibling.style.display='block';"
-              />
-              <div class="media-fallback">
-                Veriq Desktop App Screenshot (assets/image_134424ce.png) — Native Electron workbench with Monaco Editor, Problems panel, and Local/API AI.
-              </div>
-            </div>
-          </div>
-        </div>
+  <div class="two">
+    <div class="box rv"><h3>$0 local evaluators</h3><p>Run on your machine before a single token leaves it.</p><ul>
+      <li><span>Secret Shield: AWS, GitHub, Gemini, Slack, private keys</span><span>0 tokens</span></li>
+      <li><span>C/C++ memory and safety: malloc/free, unsafe strings, RAII</span><span>0 tokens</span></li>
+      <li><span>Python: SQLi f-strings, bare except, mutable defaults</span><span>0 tokens</span></li>
+      <li><span>JS/TS strict guard and TODO/FIXME tracker</span><span>0 tokens</span></li>
+      <li><span>Offline Rule Evaluator (air-gapped)</span><span>0 tokens</span></li>
+    </ul></div>
+    <div class="box rv" style="transition-delay:.1s"><h3>Bring your own brain</h3><p>Switch providers from the header, no restart.</p><ul>
+      <li><span>Ollama and local OpenAI-compatible</span><span>100% local</span></li>
+      <li><span>Google Gemini API</span><span>GEMINI_API_KEY</span></li>
+      <li><span>Anthropic Claude API</span><span>ANTHROPIC_API_KEY</span></li>
+      <li><span>Custom prompts, base URLs, 1-click test</span><span>per profile</span></li>
+    </ul></div>
+    <div class="box rv"><h3>Open VSX, no marketplace wall</h3><p>One-click themes, grammars and tooling. Write team rules in <code>instructions.md</code>. IntelliSense for Python, C++, JS/TS, Go and Rust.</p></div>
+    <div class="box rv" style="transition-delay:.1s"><h3>Builds and targets</h3><p>Auto-discovers <code>CMakeLists.txt</code>, <code>*.cpp</code>, <code>main.py</code>, <code>app.py</code>, or reads <code>veriq.targets.json</code>. Built-in terminal and runner, compiler errors mapped to Monaco.</p></div>
+  </div>
+</div></section>
 
-        <div class="manifesto-stream" id="manifesto-stream">
-          <p class="manifesto-line is-active reveal-left" data-step="0" data-dir="-1">Tired of VS Code telemetry.</p>
-          <p class="manifesto-line reveal-right delay-1" data-step="1" data-dir="1">Tired of slop code.</p>
-          <p class="manifesto-line reveal-left delay-2" data-step="2" data-dir="-1">Tired of paying code review tool money.</p>
-          <p class="manifesto-answer reveal-tilt delay-3">
-            The best code reviewer is the <strong>compiler</strong>, <strong>basic rules</strong>, and <strong>documentation</strong> — and <strong>AI itself</strong>. The AI you already buy separately.
-          </p>
-        </div>
-      </div>
-    </section>
+<section id="advisory" style="padding-top:2rem"><div class="wrap">
+  <div class="two">
+    <div class="warn rv"><h3>Expect sharp edges.</h3><p>Editing, scanners, Open VSX and multi-provider review work end to end. Edge-case parsers and UI ergonomics are still moving. Commit before bulk AI fixes.</p></div>
+    <div class="warn rv" style="transition-delay:.1s"><h3>Big repo, big bill.</h3><p>Whole-repo AI review chunks files across several passes on paid APIs.</p><ul><li>Start with the Offline Rule Evaluator.</li><li>Use Current File scope or Live Review.</li><li>Keep <code>.gitignore</code> tight, use SHA-256 caching or local Ollama.</li></ul></div>
+  </div>
+</div></section>
 
-    <!-- Scroll-Scrubbed Opposing Capability Crawl -->
-    <div class="crawl-band" aria-hidden="true">
-      <div class="crawl-track" id="crawl-track-a">
-        <span class="c-strong">Ask AI to Fix</span><span class="c-sep">·</span>
-        <span>Apply Suggestion ($0 Tokens)</span><span class="c-sep">·</span>
-        <span class="c-strong">Direct-on-Disk Editing</span><span class="c-sep">·</span>
-        <span>CMakeLists.txt Auto-Discovery</span><span class="c-sep">·</span>
-        <span class="c-strong">veriq.targets.json</span><span class="c-sep">·</span>
-        <span>Open VSX Registry</span><span class="c-sep">·</span>
-        <span class="c-strong">Local Ollama &amp; LM Studio</span><span class="c-sep">·</span>
-        <span>BYO Gemini &amp; Claude Keys</span><span class="c-sep">·</span>
-        <span class="c-strong">Ask AI to Fix</span><span class="c-sep">·</span>
-        <span>Apply Suggestion ($0 Tokens)</span><span class="c-sep">·</span>
-        <span class="c-strong">Direct-on-Disk Editing</span><span class="c-sep">·</span>
-        <span>CMakeLists.txt Auto-Discovery</span><span class="c-sep">·</span>
-        <span class="c-strong">veriq.targets.json</span><span class="c-sep">·</span>
-        <span>Open VSX Registry</span><span class="c-sep">·</span>
-        <span class="c-strong">Local Ollama &amp; LM Studio</span><span class="c-sep">·</span>
-        <span>BYO Gemini &amp; Claude Keys</span>
-      </div>
-      <div class="crawl-track track-b" id="crawl-track-b">
-        <span>Secret Shield</span><span class="c-sep">/</span>
-        <span class="c-strong">C/C++ Memory &amp; Safety</span><span class="c-sep">/</span>
-        <span>Python Essentials</span><span class="c-sep">/</span>
-        <span class="c-strong">JS/TS Strict Guard</span><span class="c-sep">/</span>
-        <span>Server-Side .env &amp; Secret Storage</span><span class="c-sep">/</span>
-        <span class="c-strong">instructions.md Rules</span><span class="c-sep">/</span>
-        <span>Zero Telemetry</span><span class="c-sep">/</span>
-        <span class="c-strong">Public Beta</span><span class="c-sep">/</span>
-        <span>Secret Shield</span><span class="c-sep">/</span>
-        <span class="c-strong">C/C++ Memory &amp; Safety</span><span class="c-sep">/</span>
-        <span>Python Essentials</span><span class="c-sep">/</span>
-        <span class="c-strong">JS/TS Strict Guard</span><span class="c-sep">/</span>
-        <span>Server-Side .env &amp; Secret Storage</span><span class="c-sep">/</span>
-        <span class="c-strong">instructions.md Rules</span><span class="c-sep">/</span>
-        <span>Zero Telemetry</span><span class="c-sep">/</span>
-        <span class="c-strong">Public Beta</span>
-      </div>
-    </div>
+<section id="examples"><div class="wrap">
+  <h2 class="rv">Unedited. On a real repo.</h2>
+  <p class="lead rv">Hybrid C++20, Lua and React: 22 files, ~10,162 tokens, 11.63s with Gemini 3.1 Flash Lite.</p>
+  <div class="meta rv"><span>theseusship-(ship-0.1)</span><span>22 files</span><span>~10,162 tokens</span><span>11.63s</span><span>Overall risk: <b>HIGH</b></span></div>
+  <div class="filters rv" id="filters"></div>
+  <div id="findings"></div>
+</div></section>
 
-    <!-- 2. Interactive 3D Layered Architecture + Live Line-by-Line Fixer -->
-    <section id="capabilities" class="slide-section">
-      <div class="container slide-frame">
-        <div class="section-kicker reveal-left">01. Architecture &amp; Full IDE Stack</div>
-        <h2 class="section-title reveal-tilt">Compiler precision first. Your AI second.</h2>
-        <p class="section-desc reveal">
-          Click through Veriq's four-layer review stack, test a live line-by-line fix from <code>theseusship-(ship-0.1)</code>, and configure the entire workbench—from CMake targets to Open VSX extensions and local secret keys.
-        </p>
-
-        <!-- Interactive 3D Slab Deck -->
-        <div class="stack-stage">
-          <div class="slab-deck reveal-left" role="tablist" aria-label="Veriq 4-layer stack">
-            <button class="slab-btn is-active" type="button" data-layer="compiler">
-              <div>
-                <span class="slab-name">01. Compiler &amp; Project Targets</span>
-                <span class="slab-sub">CMakeLists.txt, veriq.targets.json, g++, python3, node</span>
-              </div>
-              <span class="slab-meta">0 tokens</span>
-            </button>
-            <button class="slab-btn" type="button" data-layer="rules">
-              <div>
-                <span class="slab-name">02. Deterministic Evaluators</span>
-                <span class="slab-sub">Secret Shield, C/C++ Memory, Python, JS/TS Strict Guard</span>
-              </div>
-              <span class="slab-meta">0 tokens</span>
-            </button>
-            <button class="slab-btn" type="button" data-layer="docs">
-              <div>
-                <span class="slab-name">03. Docs, Open VSX &amp; Secrets</span>
-                <span class="slab-sub">instructions.md rules, Open VSX packs, server-side .env</span>
-              </div>
-              <span class="slab-meta">Configurable</span>
-            </button>
-            <button class="slab-btn" type="button" data-layer="ai">
-              <div>
-                <span class="slab-name">04. Local or API AI + Line Fixer</span>
-                <span class="slab-sub">Ollama, LM Studio, Gemini, Claude — patch ±25 lines cleanly</span>
-              </div>
-              <span class="slab-meta">BYO Model</span>
-            </button>
-          </div>
-
-          <div class="slab-inspector tilt-surface reveal-right delay-1" id="slab-inspector">
-            <div>
-              <div class="card-index" id="insp-kicker">Layer 01 · Real Toolchain Execution</div>
-              <h3 class="card-title" id="insp-title">Auto-discovers CMake, C++, Python &amp; Node targets</h3>
-              <p class="card-body" id="insp-body">
-                Veriq parses CMakeLists.txt (CMAKE_CXX_STANDARD, include_directories, add_executable) or loads custom veriq.targets.json definitions, compiles directly with your configured toolchain, and maps file:line:column compiler errors back into Monaco.
-              </p>
-            </div>
-            <pre class="inspector-code" id="insp-code">{
-  "targets": [
-    {
-      "id": "theseus-ship",
-      "kind": "cmake",
-      "sources": ["src/main.cpp", "src/packages/ui/ui_manager.cpp"],
-      "includeDirs": ["include"],
-      "flags": ["-std=c++20", "-Wall", "-Wextra"]
-    }
-  ]
-}</pre>
-          </div>
-        </div>
-
-        <!-- Interactive Line-by-Line Bug Fixer Demo -->
-        <div class="fixer-workbench tilt-surface reveal-tilt" id="fixer-demo">
-          <div class="fixer-toolbar">
-            <span class="fixer-file">Interactive Fix Demo · <code>TheseusShip/src/packages/ui/ui_manager.cpp</code></span>
-            <div class="fixer-actions">
-              <button class="fixer-btn" type="button" id="fix-step-scan">1. Scan Line 12–16</button>
-              <button class="fixer-btn" type="button" id="fix-step-apply">Apply Suggestion (0 tokens)</button>
-              <button class="fixer-btn is-primary" type="button" id="fix-step-ai">Ask AI to Fix (±25 lines)</button>
-              <button class="fixer-btn" type="button" id="fix-step-reset">Reset</button>
-            </div>
-          </div>
-          <div class="fixer-split">
-            <div class="fixer-code-pane" id="fixer-code-pane"></div>
-            <div class="fixer-diag-pane">
-              <div>
-                <div class="card-index" id="fixer-diag-meta">CRITICAL · quality + memory_leak · Line 12-16</div>
-                <h3 class="card-title" id="fixer-diag-title" style="font-size: 1.1rem;">Uninitialized memory access &amp; missing vector insert</h3>
-                <p class="card-body" id="fixer-diag-body">
-                  <code>create_text</code> checks undefined <code>raw_data[0]</code> and returns early without incrementing <code>next_id_</code> or adding the component to <code>texts_</code>. Click <strong>Apply Suggestion</strong> (zero tokens) or <strong>Ask AI to Fix</strong> to patch only lines 12–16 directly on disk.
-                </p>
-              </div>
-              <div class="fixer-status" id="fixer-status">State: Flagged in Problems panel · Ready for line-by-line fix</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="bento-grid">
-          <article class="surface-card tilt-surface col-7 reveal-left">
-            <div class="card-index">01 · $0 Token Layer</div>
-            <h3 class="card-title">Local Evaluators &amp; Compiler Feedback</h3>
-            <p class="card-body">
-              Built-in deterministic scanners execute locally before a single token leaves your machine. Pair them with CMake, <code>g++</code>, <code>python3</code>, or <code>node</code> directly inside the built-in terminal and build runner.
-            </p>
-            <ul class="rule-list">
-              <li><span class="r-name">Secret Shield (AWS, GitHub, Gemini, Slack, private keys)</span><span class="r-cost">0 tokens</span></li>
-              <li><span class="r-name">C/C++ Memory &amp; Safety (malloc/free, unsafe C strings, RAII hints)</span><span class="r-cost">0 tokens</span></li>
-              <li><span class="r-name">Python Essentials (SQLi f-strings, bare except, mutable defaults)</span><span class="r-cost">0 tokens</span></li>
-              <li><span class="r-name">JS/TS Strict Guard &amp; TODO/FIXME Tracker</span><span class="r-cost">0 tokens</span></li>
-              <li><span class="r-name">Offline Rule Evaluator (air-gapped full pipeline)</span><span class="r-cost">0 tokens</span></li>
-            </ul>
-          </article>
-
-          <article class="surface-card tilt-surface col-5 reveal-right delay-1">
-            <div class="card-index">02 · Bring Your Own Model</div>
-            <h3 class="card-title">Local AI or API AI — Zero Markup</h3>
-            <p class="card-body">
-              Use the AI you already pay for or host yourself. Switch providers directly from the workbench header without restarting.
-            </p>
-            <ul class="rule-list">
-              <li><span class="r-name">Ollama &amp; Local OpenAI-Compatible</span><span class="r-cost">100% local</span></li>
-              <li><span class="r-name">Google Gemini API</span><span class="r-cost">GEMINI_API_KEY</span></li>
-              <li><span class="r-name">Anthropic Claude API</span><span class="r-cost">ANTHROPIC_API_KEY</span></li>
-              <li><span class="r-name">Custom System Prompts &amp; Fix Actions</span><span class="r-cost">Per-agent profile</span></li>
-            </ul>
-          </article>
-
-          <div class="col-12 split-showcase">
-            <div class="split-copy reveal-left">
-              <div>
-                <div class="card-index">03 · Ecosystem Without Lock-In</div>
-                <h3 class="card-title" style="font-size: 1.5rem;">Get the endless extensions of Open VSX. Do not worry about extensions.</h3>
-                <p class="card-body" style="margin-top: 0.75rem;">
-                  Search and install themes, grammars, and tooling directly from the Open VSX Registry without Microsoft marketplace walls. Write custom project rules in <code>instructions.md</code> so Veriq enforces your team's exact conventions—and edit files straight on disk with zero upload overhead.
-                </p>
-              </div>
-              <ul class="rule-list">
-                <li><span class="r-name">Open VSX Registry Search &amp; One-Click Install</span><span class="r-cost">Themes &amp; Grammars</span></li>
-                <li><span class="r-name">Multi-Language IntelliSense (Python, C++, JS/TS, Go, Rust)</span><span class="r-cost">Built-in</span></li>
-                <li><span class="r-name">Custom Regex + instructions.md Extension Rules</span><span class="r-cost">Editable Markdown</span></li>
-              </ul>
-            </div>
-            <div class="split-media tilt-surface reveal-right delay-1">
-              <img
-                src="assets/image_1f3febeb.png"
-                alt="Veriq Settings modal showing Editor and Appearance configuration alongside installed built-in evaluators and Open VSX extension controls"
-                referrerpolicy="no-referrer"
-                onerror="this.style.display='none'; this.nextElementSibling.style.display='block';"
-              />
-              <div class="media-fallback">
-                Veriq Settings &amp; Extensions Screenshot (assets/image_1f3febeb.png)
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="ide-grid">
-          <article class="surface-card tilt-surface reveal-left">
-            <div class="card-index">04 · Line-by-Line Bug Fixing</div>
-            <h3 class="card-title">Fix bugs line by line — with AI or deterministic rules</h3>
-            <p class="card-body">
-              Every issue in the Problems panel maps straight to its exact file and line range in Monaco. Fix findings individually without surrendering control of your whole codebase.
-            </p>
-            <ul class="rule-list">
-              <li><span class="r-name"><strong>Ask AI to Fix</strong> — Sends a tight &plusmn;25-line context slice, patches only the target range in Monaco, and saves to disk</span><span class="r-cost">Scoped patch</span></li>
-              <li><span class="r-name"><strong>Apply Suggestion</strong> — One-click line-level replacement from deterministic evaluators or review suggestions</span><span class="r-cost">0 tokens</span></li>
-              <li><span class="r-name"><strong>Go to Line &amp; Live Review</strong> — Jump to exact diagnostics and auto-recheck the active file while editing</span><span class="r-cost">Per-file</span></li>
-            </ul>
-          </article>
-
-          <article class="surface-card tilt-surface reveal-right delay-1">
-            <div class="card-index">05 · Configured Project Files &amp; Builds</div>
-            <h3 class="card-title">CMake, C/C++, Python, Node &amp; custom targets</h3>
-            <p class="card-body">
-              Configure Veriq as your daily build-and-run IDE. Targets are auto-discovered from project files or stored in <code>veriq.targets.json</code> with custom compiler flags and arguments.
-            </p>
-            <ul class="rule-list">
-              <li><span class="r-name"><strong>Auto-Discovery</strong> — Parses <code>CMakeLists.txt</code>, root <code>*.cpp</code>, <code>main.py</code>, and <code>app.py</code> automatically</span><span class="r-cost">CMake / CLI</span></li>
-              <li><span class="r-name"><strong>veriq.targets.json</strong> — Define <code>cmake</code>, <code>cpp</code>, <code>c</code>, <code>python</code>, <code>node</code>, and <code>custom</code> targets with flags &amp; args</span><span class="r-cost">Per-project</span></li>
-              <li><span class="r-name"><strong>Scaffolding &amp; Terminal</strong> — Generate starter C++, Python, or React repos and inspect parsed compiler errors</span><span class="r-cost">Built-in runner</span></li>
-            </ul>
-          </article>
-
-          <article class="surface-card tilt-surface reveal-left">
-            <div class="card-index">06 · Full IDE Configuration</div>
-            <h3 class="card-title">Tailor the workbench, toolchain &amp; extensions</h3>
-            <p class="card-body">
-              Customize editor ergonomics, language tools, and compiler binaries directly from the Settings modal without editing hidden config blobs.
-            </p>
-            <ul class="rule-list">
-              <li><span class="r-name"><strong>Editor &amp; Appearance</strong> — Dark/Light themes, Monaco font size, tab size, word wrap, minimap, and Clean Format</span><span class="r-cost">Live apply</span></li>
-              <li><span class="r-name"><strong>Toolchain &amp; Paths</strong> — Configure <code>g++</code>, <code>gcc</code>, <code>cmake</code>, <code>python3</code>, <code>node</code>, C++17/20/23, and extra <code>PATH</code></span><span class="r-cost">Settings</span></li>
-              <li><span class="r-name"><strong>Custom Extensions</strong> — Combine Open VSX packs with custom regex analyzers and workspace <code>instructions.md</code></span><span class="r-cost">Extensible</span></li>
-            </ul>
-          </article>
-
-          <article class="surface-card tilt-surface reveal-right delay-1">
-            <div class="card-index">07 · Secret Keys &amp; Environment Control</div>
-            <h3 class="card-title">Manage API keys, local endpoints &amp; project secrets</h3>
-            <p class="card-body">
-              Add and test your own provider keys or project environment variables right inside Settings—kept server-side in your local workspace and never sent to third-party telemetry.
-            </p>
-            <ul class="rule-list">
-              <li><span class="r-name"><strong>Secret Keys &amp; .env Import</strong> — Store <code>GEMINI_API_KEY</code>, <code>ANTHROPIC_API_KEY</code>, <code>OPENAI_API_KEY</code>, or paste a <code>.env</code> block</span><span class="r-cost">Server-side only</span></li>
-              <li><span class="r-name"><strong>Runtime Env Injection</strong> — Pass saved variables directly into terminal commands and build/run targets</span><span class="r-cost">Isolated</span></li>
-              <li><span class="r-name"><strong>Custom Agent Profiles</strong> — Add custom models, base URLs, system instructions, and run live connection tests</span><span class="r-cost">1-click test</span></li>
-            </ul>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- 3. Beta Status & Token Discipline -->
-    <section id="advisory" class="slide-section">
-      <div class="container slide-frame">
-        <div class="section-kicker reveal-left">02. Transparency</div>
-        <h2 class="section-title reveal-tilt">Beta software, honest token economics.</h2>
-        <p class="section-desc reveal">
-          Veriq is built in the open against bad tooling habits—which means being direct about sharp edges before you run it on a monorepo.
-        </p>
-
-        <div class="advisory-grid">
-          <div class="advisory-box tilt-surface reveal-left">
-            <div class="advisory-label">BETA STATUS · ACTIVE DEVELOPMENT</div>
-            <h3 class="card-title">Expect rapid iteration</h3>
-            <p class="card-body">
-              Veriq is currently in <strong>Beta</strong>. Core editing, direct-on-disk browsing, static scanners, Open VSX installation, and multi-provider AI reviews work end-to-end, while edge-case parsers, toolchain integrations, and UI ergonomics continue to evolve. Back up or commit your workspace before applying bulk AI fixes.
-            </p>
-          </div>
-
-          <div class="advisory-box tilt-surface reveal-right delay-1">
-            <div class="advisory-label">TOKEN CONSUMPTION WARNING · LARGE CODESPACES</div>
-            <h3 class="card-title">Be careful with token usage on large repos</h3>
-            <p class="card-body">
-              Whole-repository AI reviews chunk source files across quality, memory-leak, security, and triage passes. <strong>A large codespace can consume a large amount of tokens</strong> when using paid API providers.
-            </p>
-            <ul class="mitigation-list">
-              <li>Start with <strong>Offline Rule Evaluator</strong> ($0 tokens) to catch static leaks and secrets first.</li>
-              <li>Use <strong>Current File</strong> scope or <strong>Live Review</strong> for targeted single-file checks.</li>
-              <li>Keep <code>.gitignore</code> tight so generated assets and vendor folders stay excluded, and rely on SHA-256 caching or a local Ollama model for large directories.</li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 4. Real Output Examples (theseusship-(ship-0.1)) -->
-    <section id="examples" class="slide-section">
-      <div class="container slide-frame">
-        <div class="section-kicker reveal-left">03. Real Output Examples</div>
-        <h2 class="section-title reveal-tilt">Actual Veriq output on <code>theseusship-(ship-0.1)</code></h2>
-        <p class="section-desc reveal">
-          Unedited artifacts produced by Veriq scanning a hybrid C++20 / Lua / React codebase (22 files, ~10,162 tokens, 11.63s using Gemini 3.1 Flash Lite). Switch between the full review report and the generated architecture description.
-        </p>
-
-        <div class="examples-header reveal">
-          <div class="segmented" role="tablist" aria-label="Example artifact switcher">
-            <button class="seg-btn" role="tab" aria-selected="true" id="tab-btn-report" data-tab="report">Code Review Report</button>
-            <button class="seg-btn" role="tab" aria-selected="false" id="tab-btn-arch" data-tab="arch">Architecture &amp; Review Description</button>
-          </div>
-          <button class="btn-secondary" id="copy-example-btn" type="button">Copy Active Markdown</button>
-        </div>
-
-        <!-- Tab 1: veriq-report_4__b702b1a9.md -->
-        <div class="report-panel" id="panel-report" role="tabpanel" aria-labelledby="tab-btn-report">
-          <div class="report-meta-row">
-            <span>Target: /home/apildv/Downloads/theseusship-(ship-0.1)</span>
-            <span>·</span>
-            <span>Generated By: Gemini 3.1 Flash Lite</span>
-            <span>·</span>
-            <span class="sev-high-text">Overall Risk: HIGH</span>
-            <span>·</span>
-            <span>22 Files</span>
-            <span>·</span>
-            <span>~10,162 Tokens</span>
-            <span>·</span>
-            <span>11.63s</span>
-          </div>
-
-          <div style="margin-bottom: 1.5rem;">
-            <h3 class="card-title" style="font-size: 1.1rem;">Architectural Triage &amp; Explain</h3>
-            <p class="card-body">
-              This changeset involves a C++ engine with a Lua scripting layer and a React frontend. The current state of the code is highly unstable due to critical memory management flaws in the UI manager and security vulnerabilities in the Lua runtime and file handling logic. Immediate refactoring is required to address null pointer dereferences and input validation before the system can be considered safe for execution.
-            </p>
-            <div class="subsystems-grid" style="margin-top: 1.25rem; margin-bottom: 0;">
-              <div class="subsystem-item"><h4>UI System</h4><p>Core UI management and component rendering logic.</p></div>
-              <div class="subsystem-item"><h4>Lua Runtime</h4><p>Scripting engine integration, bindings, and execution environment.</p></div>
-              <div class="subsystem-item"><h4>Core Engine</h4><p>Application lifecycle, ship logic, and graphics backend abstraction.</p></div>
-              <div class="subsystem-item"><h4>Frontend</h4><p>Web-based interface and build configuration.</p></div>
-            </div>
-          </div>
-
-          <div class="filter-bar" role="group" aria-label="Filter findings by severity">
-            <button class="filter-btn is-active" data-sev="all">All (8)</button>
-            <button class="filter-btn" data-sev="CRITICAL">Critical (3)</button>
-            <button class="filter-btn" data-sev="HIGH">High (2)</button>
-            <button class="filter-btn" data-sev="MEDIUM">Medium (3)</button>
-          </div>
-
-          <div class="findings-list" id="findings-list">
-            <article class="finding-row" data-severity="CRITICAL">
-              <div class="finding-head">
-                <span class="finding-sev sev-crit-text">[CRITICAL]</span>
-                <span class="finding-title">1. Accessing uninitialized or invalid memory</span>
-              </div>
-              <div class="finding-loc">TheseusShip/src/packages/ui/ui_manager.cpp:12-12 · quality · confidence: certain</div>
-              <p class="finding-desc">The function create_text checks 'raw_data[0]', which is not defined in the scope of UIManager. This is likely a copy-paste error or a remnant of debugging code that will cause a compilation failure or undefined behavior.</p>
-              <pre class="finding-fix">Remove the check entirely as it serves no purpose in the current implementation.</pre>
-            </article>
-
-            <article class="finding-row" data-severity="CRITICAL">
-              <div class="finding-head">
-                <span class="finding-sev sev-crit-text">[CRITICAL]</span>
-                <span class="finding-title">2. Uninitialized memory access and potential logic error</span>
-              </div>
-              <div class="finding-loc">TheseusShip/src/packages/ui/ui_manager.cpp:12-16 · memory_leak · confidence: certain</div>
-              <p class="finding-desc">The function <code>create_text</code> accesses <code>raw_data[0]</code> which is not defined in the scope of <code>UIManager</code>. Furthermore, the function returns early without incrementing <code>next_id_</code> or adding the text to the <code>texts_</code> vector, effectively leaking the intent to create a UI component.</p>
-              <pre class="finding-fix">Remove the invalid check and properly add the text component: ComponentHandle UIManager::create_text(TextDesc desc) { const uint32_t id = next_id_++; texts_.emplace_back(id, std::move(desc)); return ComponentHandle{id}; }</pre>
-            </article>
-
-            <article class="finding-row" data-severity="CRITICAL">
-              <div class="finding-head">
-                <span class="finding-sev sev-crit-text">[CRITICAL]</span>
-                <span class="finding-title">3. Missing function body and logic error</span>
-              </div>
-              <div class="finding-loc">TheseusShip/src/packages/ui/ui_manager.cpp:16-16 · quality · confidence: certain</div>
-              <p class="finding-desc">The function create_text is missing the logic to actually add the created text object to the 'texts_' vector, and the function block is syntactically incomplete due to a missing closing brace before the definition of find_text.</p>
-              <pre class="finding-fix">Add 'texts_.emplace_back(id, std::move(desc));' and ensure the function is properly closed with a brace.</pre>
-            </article>
-
-            <article class="finding-row" data-severity="HIGH">
-              <div class="finding-head">
-                <span class="finding-sev sev-high-text">[HIGH]</span>
-                <span class="finding-title">4. CWE-476: NULL Pointer Dereference</span>
-              </div>
-              <div class="finding-loc">TheseusShip/src/packages/ui/ui_manager.cpp:12-15 · security · confidence: high</div>
-              <p class="finding-desc">The function create_text accesses 'raw_data' which is not defined in the scope of this file or class, leading to a potential crash or undefined behavior if accessed.</p>
-              <pre class="finding-fix">Remove the invalid check or implement proper validation for the TextDesc object passed as an argument.</pre>
-            </article>
-
-            <article class="finding-row" data-severity="HIGH">
-              <div class="finding-head">
-                <span class="finding-sev sev-high-text">[HIGH]</span>
-                <span class="finding-title">5. Stack manipulation risk in pcall_with_traceback</span>
-              </div>
-              <div class="finding-loc">TheseusShip/src/runtime/lua_runtime.cpp:91-91 · quality · confidence: high</div>
-              <p class="finding-desc">The calculation of 'fn_index' assumes the stack state is exactly as expected. If other operations push/pop values unexpectedly, this index will be incorrect, leading to a crash or incorrect function call.</p>
-              <pre class="finding-fix">Use 'lua_gettop(L_) - nargs' consistently and verify stack depth before manipulation.</pre>
-            </article>
-
-            <article class="finding-row" data-severity="MEDIUM">
-              <div class="finding-head">
-                <span class="finding-sev sev-med-text">[MEDIUM]</span>
-                <span class="finding-title">6. CWE-22: Path Traversal</span>
-              </div>
-              <div class="finding-loc">TheseusShip/src/core/ship.cpp:53-54 · security · confidence: medium</div>
-              <p class="finding-desc">The application accepts an entry script path from the command line and uses it to load a Lua file. While there is a basic existence check, there is no sanitization to prevent directory traversal attacks (e.g., passing '../../etc/passwd').</p>
-              <pre class="finding-fix">Validate that the resolved path resides within an expected 'apps/' directory and sanitize the input to prevent traversal sequences like '../'.</pre>
-            </article>
-
-            <article class="finding-row" data-severity="MEDIUM">
-              <div class="finding-head">
-                <span class="finding-sev sev-med-text">[MEDIUM]</span>
-                <span class="finding-title">7. Potential static initialization order fiasco</span>
-              </div>
-              <div class="finding-loc">TheseusShip/src/runtime/lua_bindings.cpp:17-17 · quality · confidence: high</div>
-              <p class="finding-desc">Using a static char as a registry key is generally safe in C++11 and later, but relying on the address of a local static variable across translation units or complex initialization sequences can be fragile.</p>
-              <pre class="finding-fix">Use a static const char* key or a unique pointer to ensure stable memory address.</pre>
-            </article>
-
-            <article class="finding-row" data-severity="MEDIUM">
-              <div class="finding-head">
-                <span class="finding-sev sev-med-text">[MEDIUM]</span>
-                <span class="finding-title">8. CWE-20: Improper Input Validation</span>
-              </div>
-              <div class="finding-loc">TheseusShip/src/runtime/lua_bindings.cpp:182-190 · security · confidence: high</div>
-              <p class="finding-desc">The Lua binding 'l_button_set_text' takes a string from Lua and passes it directly to the C++ UI component. There is no length validation, which could lead to memory exhaustion or UI rendering issues if an extremely large string is provided.</p>
-              <pre class="finding-fix">Add a length check to the 'new_text' string before calling button-&gt;set_text().</pre>
-            </article>
-          </div>
-        </div>
-
-        <!-- Tab 2: Architecture & Review Description -->
-        <div class="report-panel hidden" id="panel-arch" role="tabpanel" aria-labelledby="tab-btn-arch">
-          <div class="report-meta-row">
-            <span>theseusship-(ship-0.1) — Architecture &amp; Review Description</span>
-            <span>·</span>
-            <span>Generated: 2026-12-05T12:43:48.308Z</span>
-            <span>·</span>
-            <span>Files Analyzed: 22</span>
-            <span>·</span>
-            <span>hpp (10), cpp (9), tsx (2), ts (1)</span>
-            <span>·</span>
-            <span class="sev-high-text">Overall Risk: HIGH</span>
-          </div>
-
-          <h3 class="card-title" style="font-size: 1.1rem;">1. How the Project Works</h3>
-          <p class="card-body">
-            The project is a C++ application with a Lua scripting layer and a UI system. Recent findings indicate severe stability risks within the UI manager, specifically regarding memory safety and pointer handling. Additionally, the Lua integration faces potential linkage issues that could cause runtime crashes. Architectural cleanup is required to address these memory management flaws and to secure file path handling in the core ship logic.
-          </p>
-          <ul class="rule-list" style="margin-bottom: 2rem;">
-            <li><span class="r-name">Native C/C++ layer — Performance-critical parsing/buffer processing via CMake or g++</span><span class="r-cost">19 files</span></li>
-            <li><span class="r-name">Web / React layer — Interactive UI components mounted into index.html</span><span class="r-cost">3 files</span></li>
-          </ul>
-
-          <h3 class="card-title" style="font-size: 1.1rem;">2. Architecture &amp; Module Breakdown</h3>
-          <div class="subsystems-grid">
-            <div class="subsystem-item"><h4>UI System</h4><p><code>button.cpp/.hpp</code>, <code>text.cpp/.hpp</code>, <code>ui_manager.cpp/.hpp</code>, <code>ui_types.hpp</code></p></div>
-            <div class="subsystem-item"><h4>Lua Runtime</h4><p><code>lua_bindings.cpp/.hpp</code>, <code>lua_runtime.cpp/.hpp</code></p></div>
-            <div class="subsystem-item"><h4>Core Engine</h4><p><code>application.cpp/.hpp</code>, <code>ship.cpp/.hpp</code></p></div>
-            <div class="subsystem-item"><h4>Graphics Backend</h4><p><code>raylib_backend.cpp/.hpp</code>, <code>renderer.hpp</code></p></div>
-          </div>
-
-          <h3 class="card-title" style="font-size: 1.1rem;">File-by-File Inventory (22 Files)</h3>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>File</th>
-                  <th>Lines</th>
-                  <th>Role</th>
-                  <th>Key Symbols / Includes</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr><td class="mono">TheseusShip/src/core/application.cpp</td><td class="num">26</td><td>Core execution entry point</td><td class="mono">core/application.hpp</td></tr>
-                <tr><td class="mono">TheseusShip/src/core/application.hpp</td><td class="num">19</td><td>Core execution entry point</td><td class="mono">class Application</td></tr>
-                <tr><td class="mono">TheseusShip/src/core/ship.cpp</td><td class="num">79</td><td>Source module</td><td class="mono">resolve_script_path(const std::string&amp;)</td></tr>
-                <tr><td class="mono">TheseusShip/src/core/ship.hpp</td><td class="num">38</td><td>Public header contract</td><td class="mono">class Ship</td></tr>
-                <tr><td class="mono">TheseusShip/src/graphics/raylib_backend.cpp</td><td class="num">116</td><td>Source module</td><td class="mono">to_raylib_color(ColorRGBA)</td></tr>
-                <tr><td class="mono">TheseusShip/src/graphics/raylib_backend.hpp</td><td class="num">49</td><td>Public header contract</td><td class="mono">class RaylibBackend</td></tr>
-                <tr><td class="mono">TheseusShip/src/graphics/renderer.hpp</td><td class="num">65</td><td>Public header contract</td><td class="mono">class Renderer</td></tr>
-                <tr><td class="mono">TheseusShip/src/main.cpp</td><td class="num">12</td><td>Core execution entry point</td><td class="mono">main(int argc, char* argv[])</td></tr>
-                <tr><td class="mono">TheseusShip/src/packages/ui/button.cpp</td><td class="num">67</td><td>Source module</td><td class="mono">packages/ui/button.hpp</td></tr>
-                <tr><td class="mono">TheseusShip/src/packages/ui/button.hpp</td><td class="num">43</td><td>Public header contract</td><td class="mono">class Button, set_text, set_on_click_ref</td></tr>
-                <tr><td class="mono">TheseusShip/src/packages/ui/text.cpp</td><td class="num">23</td><td>Source module</td><td class="mono">packages/ui/text.hpp</td></tr>
-                <tr><td class="mono">TheseusShip/src/packages/ui/text.hpp</td><td class="num">30</td><td>Public header contract</td><td class="mono">class Text, set_text</td></tr>
-                <tr><td class="mono">TheseusShip/src/packages/ui/ui_manager.cpp</td><td class="num">71</td><td>Source module</td><td class="mono">packages/ui/ui_manager.hpp</td></tr>
-                <tr><td class="mono">TheseusShip/src/packages/ui/ui_manager.hpp</td><td class="num">46</td><td>Public header contract</td><td class="mono">class UIManager</td></tr>
-                <tr><td class="mono">TheseusShip/src/packages/ui/ui_types.hpp</td><td class="num">30</td><td>Public header contract</td><td class="mono">cstdint, string</td></tr>
-                <tr><td class="mono">TheseusShip/src/runtime/lua_bindings.cpp</td><td class="num">281</td><td>Source module</td><td class="mono">get_ui_manager, l_ui_button, register_ui_bindings</td></tr>
-                <tr><td class="mono">TheseusShip/src/runtime/lua_bindings.hpp</td><td class="num">13</td><td>Public header contract</td><td class="mono">ui_manager.hpp, lua.hpp</td></tr>
-                <tr><td class="mono">TheseusShip/src/runtime/lua_runtime.cpp</td><td class="num">110</td><td>Source module</td><td class="mono">lua_traceback_handler(lua_State*)</td></tr>
-                <tr><td class="mono">TheseusShip/src/runtime/lua_runtime.hpp</td><td class="num">33</td><td>Public header contract</td><td class="mono">class LuaRuntime</td></tr>
-                <tr><td class="mono">src/App.tsx</td><td class="num">223</td><td>Core execution entry point</td><td class="mono">App()</td></tr>
-                <tr><td class="mono">src/main.tsx</td><td class="num">6</td><td>Core execution entry point</td><td class="mono">react-dom/client, App</td></tr>
-                <tr><td class="mono">vite.config.ts</td><td class="num">45</td><td>Configuration &amp; constants</td><td class="mono">@tailwindcss/vite, @vitejs/plugin-react</td></tr>
-              </tbody>
-            </table>
-          </div>
-
-          <h3 class="card-title" style="font-size: 1.1rem; margin-top: 2rem;">4. Architectural Flaws, Security Risks &amp; Bugs Summary (7 Flagged)</h3>
-          <ul class="rule-list">
-            <li><span class="r-name">1. [CRITICAL] Uninitialized memory access &amp; logic error in <code>create_text</code></span><span class="r-cost">ui_manager.cpp:12</span></li>
-            <li><span class="r-name">2. [CRITICAL] Uninitialized memory access &amp; resource leak in <code>create_text</code></span><span class="r-cost">ui_manager.cpp:12</span></li>
-            <li><span class="r-name">3. [HIGH] CWE-476: NULL Pointer Dereference</span><span class="r-cost">ui_manager.cpp:12</span></li>
-            <li><span class="r-name">4. [HIGH] Potential ODR violation / linkage issue with <code>kUIManagerRegistryKey</code></span><span class="r-cost">lua_bindings.cpp:17</span></li>
-            <li><span class="r-name">5. [MEDIUM] CWE-22: Improper Pathname Limitation (<code>resolve_script_path</code>)</span><span class="r-cost">ship.cpp:53</span></li>
-            <li><span class="r-name">6. [MEDIUM] Missing closing brace in <code>find_text</code></span><span class="r-cost">ui_manager.cpp:18</span></li>
-            <li><span class="r-name">7. [LOW] CWE-404: Improper Lua registry reference shutdown/release</span><span class="r-cost">lua_bindings.cpp:161</span></li>
-          </ul>
-        </div>
-      </div>
-    </section>
-
-    <!-- 5. Direct Desktop Downloads & Quickstart -->
-    <section id="quickstart" class="slide-section">
-      <div class="container slide-frame" id="download">
-        <div class="section-kicker reveal-left">04. Download Desktop Packages &amp; Quickstart</div>
-        <h2 class="section-title reveal-tilt">Download directly for Linux or Windows.</h2>
-        <p class="section-desc reveal">
-          Install Veriq as a standalone desktop workbench via the direct <code>.AppImage</code> or <code>.exe</code> package below, or run the local web server from source on port <code>3000</code>.
-        </p>
-
-        <div class="download-grid">
-          <article class="surface-card tilt-surface download-card reveal-left" id="pkg-linux-card">
-            <div>
-              <div class="download-head">
-                <span class="download-os">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                    <rect x="3" y="4" width="18" height="14" rx="2"></rect>
-                    <path d="M7 9l3 2.5L7 14M12 14h4M4 20h16"></path>
-                  </svg>
-                  Linux (x86_64) · AppImage
-                </span>
-                <span class="download-tag hidden" id="badge-linux">Detected OS</span>
-              </div>
-              <h3 class="card-title">Veriq for Linux (<code>.AppImage</code>)</h3>
-              <p class="card-body">
-                Self-contained desktop package with bundled Monaco editor, local Node server, deterministic evaluators, and <code>.env</code> switcher. No system installation required.
-              </p>
-              <div class="code-block">
-                <button class="copy-btn" type="button" data-copy="chmod +x Veriq-0.1.0.AppImage&#10;./Veriq-0.1.0.AppImage">Copy</button>
-<pre>chmod +x Veriq-0.1.0.AppImage
-./Veriq-0.1.0.AppImage</pre>
-              </div>
-            </div>
-            <div class="download-actions">
-              <a
-                id="dl-linux-appimage"
-                class="btn-primary"
-                href="https://github.com/apilbhandarimss/Veriq/releases/latest/download/Veriq-0.1.0.AppImage"
-                download="Veriq-0.1.0.AppImage"
-              >Download .AppImage</a>
-              <span class="slab-meta">Veriq-0.1.0.AppImage</span>
-            </div>
-          </article>
-
-          <article class="surface-card tilt-surface download-card reveal-right delay-1" id="pkg-windows-card">
-            <div>
-              <div class="download-head">
-                <span class="download-os">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <path d="M3 5.2L10.5 4v7.5H3V5.2zm8.7-1.4L21 2.5v9h-9.3V3.8zM3 12.5h7.5V20L3 18.8v-6.3zm8.7 0H21v9l-9.3-1.4v-7.6z"></path>
-                  </svg>
-                  Windows (x64) · Setup .exe
-                </span>
-                <span class="download-tag hidden" id="badge-windows">Detected OS</span>
-              </div>
-              <h3 class="card-title">Veriq for Windows (<code>.exe</code>)</h3>
-              <p class="card-body">
-                Direct Windows installer with Start Menu &amp; Desktop shortcuts, integrated <code>Open .env File</code> launcher, and local CMake/Python/Node toolchain support.
-              </p>
-              <div class="code-block">
-                <button class="copy-btn" type="button" data-copy="Veriq-Setup-0.1.0.exe">Copy</button>
-<pre># Run the installer directly:
-Veriq-Setup-0.1.0.exe</pre>
-              </div>
-            </div>
-            <div class="download-actions">
-              <a
-                id="dl-windows-exe"
-                class="btn-primary"
-                href="https://github.com/apilbhandarimss/Veriq/releases/latest/download/Veriq-Setup-0.1.0.exe"
-                download="Veriq-Setup-0.1.0.exe"
-              >Download .exe Installer</a>
-              <span class="slab-meta">Veriq-Setup-0.1.0.exe</span>
-            </div>
-          </article>
-        </div>
-
-        <div class="download-meta-bar reveal">
-          <span>Both packages embed the offline Monaco workbench and work with Ollama, NVIDIA NIM, Gemini, Claude, or 0-token Offline Rule Evaluator.</span>
-          <a id="dl-all-releases" href="https://github.com/apilbhandarimss/Veriq/releases" target="_blank" rel="noopener noreferrer" style="color: var(--text-main); text-decoration: underline; text-underline-offset: 4px;">View All Releases &amp; Checksums &rarr;</a>
-        </div>
-
-        <div id="quickstart-source" class="section-kicker reveal-left" style="margin-top: 1rem;">Or Run / Package from Source (Node.js 20+)</div>
-        <div class="steps-grid">
-          <div class="surface-card tilt-surface reveal-left">
-            <div class="card-index">Step 01</div>
-            <h3 class="card-title">Clone &amp; Install Dependencies</h3>
-            <p class="card-body">Pull the repository and install Node packages (all Monaco editor assets are served locally with zero external CDN dependencies).</p>
-            <div class="code-block">
-              <button class="copy-btn" type="button" data-copy="git clone https://github.com/apilbhandarimss/Veriq.git&#10;cd Veriq&#10;npm install">Copy</button>
-<pre>git clone https://github.com/apilbhandarimss/Veriq.git
+<section id="quickstart"><div class="wrap" id="download">
+  <h2 class="rv">Linux or Windows. Pick one.</h2>
+  <p class="lead rv">Standalone desktop app, or run the local server from source on port <code>3000</code>.</p>
+  <div class="dl">
+    <div class="box rv" id="pkg-linux-card"><div><div class="st" style="margin-bottom:.5rem">Linux x86_64 · AppImage <span id="badge-linux" class="hidden" style="color:var(--tape)">· your OS</span></div><h3>Veriq for Linux</h3><p>Self-contained: Monaco, local Node server, evaluators, <code>.env</code> switcher.</p></div>
+      <div class="cb"><button class="cp" data-copy="chmod +x Veriq-0.1.0.AppImage&#10;./Veriq-0.1.0.AppImage">Copy</button><pre>chmod +x Veriq-0.1.0.AppImage
+./Veriq-0.1.0.AppImage</pre></div>
+      <div><a id="dl-linux-appimage" class="btn mag" href="https://github.com/apilbhandarimss/Veriq/releases/latest/download/Veriq-0.1.0.AppImage" download="Veriq-0.1.0.AppImage">Download .AppImage</a></div></div>
+    <div class="box rv" id="pkg-windows-card" style="transition-delay:.1s"><div><div class="st" style="margin-bottom:.5rem">Windows x64 · Setup <span id="badge-windows" class="hidden" style="color:var(--tape)">· your OS</span></div><h3>Veriq for Windows</h3><p>Installer with Start Menu and Desktop shortcuts, <code>Open .env File</code> launcher, CMake/Python/Node support.</p></div>
+      <div class="cb"><button class="cp" data-copy="Veriq-Setup-0.1.0.exe">Copy</button><pre># run the installer
+Veriq-Setup-0.1.0.exe</pre></div>
+      <div><a id="dl-windows-exe" class="btn mag" href="https://github.com/apilbhandarimss/Veriq/releases/latest/download/Veriq-Setup-0.1.0.exe" download="Veriq-Setup-0.1.0.exe">Download .exe</a></div></div>
+  </div>
+  <p class="st rv" style="margin:1.2rem 0 3rem"><a id="dl-all-releases" href="https://github.com/apilbhandarimss/Veriq/releases" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;text-underline-offset:4px">All releases and checksums</a></p>
+  <div class="steps">
+    <div class="box rv"><h3>Clone and install</h3><div class="cb"><button class="cp" data-copy="git clone https://github.com/apilbhandarimss/Veriq.git&#10;cd Veriq&#10;npm install">Copy</button><pre>git clone https://github.com/apilbhandarimss/Veriq.git
 cd Veriq
-npm install</pre>
-            </div>
-          </div>
+npm install</pre></div></div>
+    <div class="box rv" style="transition-delay:.1s"><h3>Add keys (optional)</h3><div class="cb"><button class="cp" data-copy="cp .env.example .env&#10;# GEMINI_API_KEY, NVIDIA_API_KEY,&#10;# ANTHROPIC_API_KEY or OLLAMA_HOST=http://localhost:11434">Copy</button><pre>cp .env.example .env
+# GEMINI_API_KEY, NVIDIA_API_KEY,
+# ANTHROPIC_API_KEY or OLLAMA_HOST</pre></div></div>
+    <div class="box rv"><h3>Run or package</h3><div class="cb"><button class="cp" data-copy="npm run dev&#10;npm run desktop:installer">Copy</button><pre>npm run dev
+npm run desktop:installer</pre></div></div>
+    <div class="box rv" style="transition-delay:.1s"><h3>First review</h3><p>Click <strong>Project</strong>, pick a model (or Offline Rule Evaluator for 0 tokens), hit <strong>Review</strong>. Save and review the active file with <code>Ctrl/Cmd+S</code>.</p></div>
+  </div>
+</div></section>
+</main>
 
-          <div class="surface-card tilt-surface reveal-right delay-1">
-            <div class="card-index">Step 02</div>
-            <h3 class="card-title">Configure Providers (Optional for Offline Mode)</h3>
-            <p class="card-body">Copy <code>.env.example</code> to <code>.env</code> (or use <strong>Open .env File</strong> inside the desktop app) and add only the keys you use.</p>
-            <div class="code-block">
-              <button class="copy-btn" type="button" data-copy="cp .env.example .env&#10;# Set GEMINI_API_KEY, NVIDIA_API_KEY,&#10;# ANTHROPIC_API_KEY, or OLLAMA_HOST=http://localhost:11434">Copy</button>
-<pre>cp .env.example .env
-# Set GEMINI_API_KEY, NVIDIA_API_KEY,
-# ANTHROPIC_API_KEY, or OLLAMA_HOST=http://localhost:11434</pre>
-            </div>
-          </div>
+<footer><div class="wrap">
+  <div><strong>veriq.</strong> Open-source code editor and review workbench</div>
+  <div style="display:flex;gap:1.4rem;flex-wrap:wrap"><a href="https://github.com/apilbhandarimss/Veriq" target="_blank" rel="noopener noreferrer">GitHub</a><a href="#download">Download</a><a href="#examples">Examples</a><a href="#top">Top</a></div>
+</div></footer>
 
-          <div class="surface-card tilt-surface reveal-left">
-            <div class="card-index">Step 03</div>
-            <h3 class="card-title">Launch Web or Build Desktop Packages</h3>
-            <p class="card-body">Run the local browser server on <code>http://localhost:3000</code> or package your own <code>.AppImage</code> / <code>.exe</code> installer locally.</p>
-            <div class="code-block">
-              <button class="copy-btn" type="button" data-copy="npm run dev&#10;# or build Linux .AppImage / Windows .exe:&#10;npm run desktop:installer">Copy</button>
-<pre>npm run dev
-# or build Linux .AppImage / Windows .exe:
-npm run desktop:installer</pre>
-            </div>
-          </div>
-
-          <div class="surface-card tilt-surface reveal-right delay-1">
-            <div class="card-index">Step 04</div>
-            <h3 class="card-title">First Review Checklist</h3>
-            <p class="card-body">Click <strong>Project</strong> to browse a local folder or file path on disk, pick a model (or <strong>Offline Rule Evaluator</strong> to spend 0 tokens), and click <strong>Review</strong>.</p>
-            <ul class="rule-list">
-              <li><span class="r-name">Shortcut: Save &amp; Review Active File</span><span class="r-cost">Ctrl+S / Cmd+S</span></li>
-              <li><span class="r-name">Export Architecture Overview</span><span class="r-cost">Description</span></li>
-              <li><span class="r-name">Install Themes &amp; Grammars</span><span class="r-cost">Extensions &rarr; Open VSX</span></li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <footer class="site-footer">
-    <div class="container footer-inner">
-      <div>
-        <strong style="color: var(--text-main); font-family: var(--font-display);">Veriq</strong>
-        <span style="margin-left: 0.65rem;">Public Beta · Open-Source Code Editor &amp; Review Workbench</span>
-      </div>
-      <div class="footer-links">
-        <a href="https://github.com/apilbhandarimss/Veriq" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
-        <a href="#download">Download (.AppImage / .exe)</a>
-        <a href="#examples">TheseusShip Examples</a>
-        <a href="#quickstart-source">Build from Source</a>
-        <a href="#top">Back to top</a>
-      </div>
-    </div>
-  </footer>
-
-  <script>
-    (function () {
-      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const finePointer = window.matchMedia('(pointer: fine)').matches;
-
-      const progressBar = document.getElementById('scroll-progress');
-      const heroStage = document.getElementById('hero-media-stage');
-      const manifestoLines = Array.from(document.querySelectorAll('.manifesto-line'));
-      const slideSections = Array.from(document.querySelectorAll('.slide-section'));
-      const railLinks = Array.from(document.querySelectorAll('.rail-link'));
-      const trackA = document.getElementById('crawl-track-a');
-      const trackB = document.getElementById('crawl-track-b');
-
-      let scrollTicking = false;
-
-      function updateScrollChoreography() {
-        scrollTicking = false;
-        const doc = document.documentElement;
-        const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
-        const scrollY = window.scrollY;
-        const pct = Math.min(1, Math.max(0, scrollY / maxScroll));
-
-        if (progressBar) {
-          progressBar.style.transform = 'scaleX(' + pct.toFixed(4) + ')';
-        }
-
-        if (manifestoLines.length > 0) {
-          const vh = window.innerHeight || 900;
-          const triggerY = vh * 0.56;
-          let activeIdx = 0;
-          manifestoLines.forEach((el, idx) => {
-            const rect = el.getBoundingClientRect();
-            if (rect.top <= triggerY) activeIdx = idx;
-          });
-          manifestoLines.forEach((el, idx) => {
-            el.classList.toggle('is-active', idx === activeIdx);
-            el.classList.toggle('is-muted-done', idx < activeIdx);
-            if (!reducedMotion && el.classList.contains('is-visible')) {
-              const rect = el.getBoundingClientRect();
-              const dir = Number(el.getAttribute('data-dir') || 1);
-              const offset = Math.max(-22, Math.min(22, ((rect.top - vh * 0.52) / vh) * 32)) * dir;
-              el.style.transform = 'perspective(1200px) translate3d(' + offset.toFixed(1) + 'px, 0, 0)';
-            }
-          });
-        }
-
-        if (!reducedMotion) {
-          if (trackA) {
-            const shiftA = -((scrollY * 0.18) % 520);
-            trackA.style.transform = 'translate3d(' + shiftA.toFixed(1) + 'px, 0, 0)';
-          }
-          if (trackB) {
-            const shiftB = -640 + ((scrollY * 0.14) % 520);
-            trackB.style.transform = 'translate3d(' + shiftB.toFixed(1) + 'px, 0, 0)';
-          }
-        }
-
-        if (heroStage && heroStage.classList.contains('is-visible') && !reducedMotion && !heroStage.matches(':hover')) {
-          const rect = heroStage.getBoundingClientRect();
-          const vh = window.innerHeight || 900;
-          const enterProg = Math.min(1, Math.max(0, 1 - Math.max(0, rect.top - vh * 0.08) / (vh * 0.85)));
-          const rotX = (1 - enterProg) * 8.5;
-          const scale = 0.94 + enterProg * 0.06;
-          const liftY = (1 - enterProg) * 28;
-          heroStage.style.transform =
-            'perspective(1400px) translate3d(0, ' + liftY.toFixed(2) + 'px, 0) rotateX(' + rotX.toFixed(2) + 'deg) scale(' + scale.toFixed(4) + ')';
-        }
-
-        const vh = window.innerHeight || 900;
-        let currentSectionId = slideSections[0] ? slideSections[0].id : 'philosophy';
-
-        slideSections.forEach((sec) => {
-          const rect = sec.getBoundingClientRect();
-          if (rect.top <= vh * 0.42 && rect.bottom > vh * 0.15) {
-            currentSectionId = sec.id;
-          }
-          const frame = sec.querySelector('.slide-frame');
-          if (!frame || reducedMotion) return;
-
-          if (rect.top < -90 && rect.bottom > 0) {
-            const exitRatio = Math.min(1, Math.abs(rect.top + 90) / Math.max(420, rect.height));
-            const rotX = -(exitRatio * 2.4);
-            const scale = 1 - exitRatio * 0.028;
-            const opacity = Math.max(0.7, 1 - exitRatio * 0.28);
-            frame.style.transform = 'perspective(1600px) rotateX(' + rotX.toFixed(2) + 'deg) scale(' + scale.toFixed(4) + ')';
-            frame.style.opacity = opacity.toFixed(3);
-          } else {
-            frame.style.transform = 'perspective(1600px) rotateX(0deg) scale(1)';
-            frame.style.opacity = '1';
-          }
-        });
-
-        railLinks.forEach((link) => {
-          link.classList.toggle('is-active', link.getAttribute('data-target') === currentSectionId);
-        });
-      }
-
-      window.addEventListener(
-        'scroll',
-        () => {
-          if (!scrollTicking) {
-            scrollTicking = true;
-            requestAnimationFrame(updateScrollChoreography);
-          }
-        },
-        { passive: true }
-      );
-      updateScrollChoreography();
-
-      // IntersectionObserver 3D side/depth reveals
-      const revealEls = document.querySelectorAll('.reveal, .reveal-left, .reveal-right, .reveal-tilt');
-      if (reducedMotion || !('IntersectionObserver' in window)) {
-        revealEls.forEach((el) => el.classList.add('is-visible'));
-      } else {
-        const io = new IntersectionObserver(
-          (entries) => {
-            entries.forEach((entry) => {
-              if (entry.isIntersecting) {
-                entry.target.classList.add('is-visible');
-                io.unobserve(entry.target);
-              }
-            });
-          },
-          { threshold: 0.1, rootMargin: '0px 0px -36px 0px' }
-        );
-        revealEls.forEach((el) => io.observe(el));
-      }
-
-      // Pointer-tracked 3D tilt + specular sheen
-      if (finePointer && !reducedMotion) {
-        document.querySelectorAll('.tilt-surface').forEach((card) => {
-          const maxTilt = card.classList.contains('media-stage') || card.classList.contains('split-media') || card.classList.contains('fixer-workbench') ? 2.8 : 4.4;
-          card.addEventListener('mousemove', (e) => {
-            const rect = card.getBoundingClientRect();
-            const px = (e.clientX - rect.left) / Math.max(1, rect.width);
-            const py = (e.clientY - rect.top) / Math.max(1, rect.height);
-            const rotY = (px - 0.5) * maxTilt * 2;
-            const rotX = (0.5 - py) * maxTilt * 2;
-            card.style.setProperty('--mx', (px * 100).toFixed(1) + '%');
-            card.style.setProperty('--my', (py * 100).toFixed(1) + '%');
-            card.style.transform =
-              'perspective(1200px) rotateX(' + rotX.toFixed(2) + 'deg) rotateY(' + rotY.toFixed(2) + 'deg) translateZ(6px)';
-          });
-          card.addEventListener('mouseleave', () => {
-            card.style.transform = '';
-            updateScrollChoreography();
-          });
-        });
-      }
-
-      // Direct package links (edit here if hosting binaries at custom paths, e.g. ./downloads/...)
-      const RELEASE_PACKAGES = {
-        linuxAppImage: 'https://github.com/apilbhandarimss/Veriq/releases/latest/download/Veriq-0.1.0.AppImage',
-        windowsExe: 'https://github.com/apilbhandarimss/Veriq/releases/latest/download/Veriq-Setup-0.1.0.exe',
-        allReleases: 'https://github.com/apilbhandarimss/Veriq/releases'
-      };
-
-      const dlLinuxEl = document.getElementById('dl-linux-appimage');
-      const dlWinEl = document.getElementById('dl-windows-exe');
-      const dlAllEl = document.getElementById('dl-all-releases');
-      if (dlLinuxEl) dlLinuxEl.href = RELEASE_PACKAGES.linuxAppImage;
-      if (dlWinEl) dlWinEl.href = RELEASE_PACKAGES.windowsExe;
-      if (dlAllEl) dlAllEl.href = RELEASE_PACKAGES.allReleases;
-
-      // Highlight recommended package for visitor OS
-      const ua = (navigator.userAgent || '').toLowerCase();
-      const isWinClient = ua.includes('windows');
-      const isLinuxClient = ua.includes('linux') && !ua.includes('android');
-      const heroCta = document.getElementById('hero-download-cta');
-      if (isWinClient) {
-        document.getElementById('pkg-windows-card')?.classList.add('is-recommended');
-        document.getElementById('badge-windows')?.classList.remove('hidden');
-        if (heroCta) heroCta.textContent = 'Download for Windows (.exe)';
-      } else if (isLinuxClient) {
-        document.getElementById('pkg-linux-card')?.classList.add('is-recommended');
-        document.getElementById('badge-linux')?.classList.remove('hidden');
-        if (heroCta) heroCta.textContent = 'Download for Linux (.AppImage)';
-      }
-
-      // Hero screenshot switcher (Desktop App <-> TheseusShip Review <-> Settings & Extensions)
-      const stageImg = document.getElementById('hero-stage-img');
-      const stageCaption = document.getElementById('stage-caption');
-      const stageTabs = document.querySelectorAll('.stage-tab');
-      stageTabs.forEach((tab) => {
-        tab.addEventListener('click', () => {
-          const shot = tab.getAttribute('data-shot');
-          stageTabs.forEach((t) => t.classList.toggle('is-active', t === tab));
-          if (!stageImg) return;
-          if (shot === 'settings') {
-            stageImg.src = 'assets/image_1f3febeb.png';
-            stageImg.alt = 'Veriq Settings modal with appearance, toolchain, environment variables, and Open VSX extensions';
-            if (stageCaption) stageCaption.textContent = 'Veriq Settings · Editor, Toolchain, Secrets & Open VSX';
-          } else if (shot === 'ide') {
-            stageImg.src = 'assets/image_7e52706d.png';
-            stageImg.alt = 'Veriq IDE workbench reviewing theseusship-(ship-0.1) with Monaco Editor and Problems panel';
-            if (stageCaption) stageCaption.textContent = 'Veriq Workbench · Reviewing theseusship-(ship-0.1)';
-          } else {
-            stageImg.src = 'assets/image_134424ce.png';
-            stageImg.alt = 'Veriq Desktop application window showing demo_repo/database.py in the Monaco editor, SQL injection and bare except diagnostics, NVIDIA NIM active model, and Secret Shield findings';
-            if (stageCaption) stageCaption.textContent = 'Veriq Desktop App · Reviewing demo_repo/database.py with NVIDIA NIM & Secret Shield';
-          }
-        });
-      });
-
-      // Interactive 3D Layer Deck Data
-      const layerData = {
-        compiler: {
-          kicker: 'Layer 01 · Real Toolchain Execution',
-          title: 'Auto-discovers CMake, C++, Python & Node targets',
-          body: 'Veriq parses CMakeLists.txt (CMAKE_CXX_STANDARD, include_directories, add_executable) or loads custom veriq.targets.json definitions, compiles directly with your configured toolchain, and maps file:line:column compiler errors back into Monaco.',
-          code: '{\n  "targets": [\n    {\n      "id": "theseus-ship",\n      "kind": "cmake",\n      "sources": ["src/main.cpp", "src/packages/ui/ui_manager.cpp"],\n      "includeDirs": ["include"],\n      "flags": ["-std=c++20", "-Wall", "-Wextra"]\n    }\n  ]\n}'
-        },
-        rules: {
-          kicker: 'Layer 02 · $0 Token Deterministic Evaluators',
-          title: 'Zero-token static guards catch leaks & secrets first',
-          body: 'Secret Shield, C/C++ Memory & Safety, Python Essentials, JS/TS Strict Guard, and TODO/FIXME Tracker scan locally at 0 token cost—or switch the model selector to Offline Rule Evaluator for an air-gapped full review.',
-          code: '// Built-in deterministic checks ($0 tokens)\n- veriq.secret-shield    -> AWS, GitHub, Gemini, Slack, PEM keys\n- veriq.cpp-memory       -> malloc/free asymmetry, strcpy/sprintf, RAII\n- veriq.python-essentials -> SQLi f-strings, bare except, mutable defaults\n- veriq.ts-strict        -> var usage, loose ==, unsafe DOM writes'
-        },
-        docs: {
-          kicker: 'Layer 03 · Open VSX, instructions.md & Secrets',
-          title: 'Endless Open VSX extensions + server-side secrets',
-          body: 'Install Open VSX themes and grammars with one click, enforce repository standards via instructions.md, and store GEMINI_API_KEY, ANTHROPIC_API_KEY, or project env vars server-side in Settings -> Environment Variables.',
-          code: '# Stored server-side in .env or Settings -> Environment Variables\nGEMINI_API_KEY=...\nANTHROPIC_API_KEY=...\nOLLAMA_HOST=http://localhost:11434\n\n# Plus repository-local rules in instructions.md:\n"Reject raw owning pointers in UIManager; require ComponentHandle."'
-        },
-        ai: {
-          kicker: 'Layer 04 · Bring Your Own AI + Scoped Fixes',
-          title: 'Local Ollama or API AI — patches line by line',
-          body: 'Connect Ollama, LM Studio, vLLM, Gemini, or Claude with custom system prompts and 1-click connection tests. Ask AI to Fix sends only ±25 lines around a diagnostic, patches Monaco directly, and saves to disk.',
-          code: 'POST /api/review/fix\n{\n  "file": "TheseusShip/src/packages/ui/ui_manager.cpp",\n  "lineStart": 12,\n  "lineEnd": 16,\n  "modelId": "ollama-gemma2"\n}\n-> Replaces lines 12..16 cleanly and saves to disk.'
-        }
-      };
-
-      const slabButtons = document.querySelectorAll('.slab-btn');
-      slabButtons.forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const key = btn.getAttribute('data-layer');
-          const info = layerData[key];
-          if (!info) return;
-          slabButtons.forEach((b) => b.classList.toggle('is-active', b === btn));
-          document.getElementById('insp-kicker').textContent = info.kicker;
-          document.getElementById('insp-title').textContent = info.title;
-          document.getElementById('insp-body').textContent = info.body;
-          document.getElementById('insp-code').textContent = info.code;
-        });
-      });
-
-      // Interactive Line-by-Line Bug Fixer Simulator
-      const bugLines = [
-        { ln: 10, text: 'ComponentHandle UIManager::create_text(TextDesc desc) {', state: '' },
-        { ln: 11, text: '  if (desc.content.empty()) return ComponentHandle{0};', state: '' },
-        { ln: 12, text: '  if (raw_data[0] == 0) { // undefined symbol & early exit', state: 'bug' },
-        { ln: 13, text: '    return ComponentHandle{0};', state: 'bug' },
-        { ln: 14, text: '  }', state: 'bug' },
-        { ln: 15, text: '  return ComponentHandle{next_id_}; // never inserted into texts_', state: 'bug' },
-        { ln: 16, text: '// missing closing brace before find_text()', state: 'bug' }
-      ];
-      const fixedLines = [
-        { ln: 10, text: 'ComponentHandle UIManager::create_text(TextDesc desc) {', state: '' },
-        { ln: 11, text: '  if (desc.content.empty()) return ComponentHandle{0};', state: '' },
-        { ln: 12, text: '  const uint32_t id = next_id_++;', state: 'fixed' },
-        { ln: 13, text: '  texts_.emplace_back(id, std::move(desc));', state: 'fixed' },
-        { ln: 14, text: '  return ComponentHandle{id};', state: 'fixed' },
-        { ln: 15, text: '}', state: 'fixed' }
-      ];
-
-      const codePane = document.getElementById('fixer-code-pane');
-      const diagMeta = document.getElementById('fixer-diag-meta');
-      const diagTitle = document.getElementById('fixer-diag-title');
-      const diagBody = document.getElementById('fixer-diag-body');
-      const fixerStatus = document.getElementById('fixer-status');
-
-      function renderFixerLines(lines, highlightState) {
-        if (!codePane) return;
-        codePane.innerHTML = lines.map((item) => {
-          const cls = item.state === 'bug' && highlightState !== 'clean'
-            ? 'code-line is-bug'
-            : (item.state === 'fixed' ? 'code-line is-fixed' : 'code-line');
-          const safe = item.text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-          return '<div class="' + cls + '"><span class="code-ln">' + item.ln + '</span><span>' + safe + '</span></div>';
-        }).join('');
-      }
-
-      renderFixerLines(bugLines, 'flagged');
-
-      document.getElementById('fix-step-scan')?.addEventListener('click', () => {
-        renderFixerLines(bugLines, 'flagged');
-        diagMeta.textContent = 'CRITICAL · quality + memory_leak · Line 12-16';
-        diagTitle.textContent = 'Uninitialized memory access & missing vector insert';
-        diagBody.innerHTML = '<code>create_text</code> checks undefined <code>raw_data[0]</code> and returns early without incrementing <code>next_id_</code> or adding the component to <code>texts_</code>.';
-        fixerStatus.textContent = 'State: Scanned locally · Highlighted lines 12–16 in Monaco';
-      });
-
-      document.getElementById('fix-step-apply')?.addEventListener('click', () => {
-        renderFixerLines(fixedLines, 'fixed');
-        diagMeta.textContent = 'PATCHED · Deterministic Suggestion · 0 tokens used';
-        diagTitle.textContent = 'Applied suggested fix to lines 12–16';
-        diagBody.innerHTML = 'Removed undefined <code>raw_data[0]</code> check, inserted <code>TextDesc</code> into <code>texts_</code> with sequential <code>next_id_++</code>, and restored the missing closing brace.';
-        fixerStatus.textContent = 'State: Applied deterministic fix · Saved directly to disk (0 tokens)';
-      });
-
-      document.getElementById('fix-step-ai')?.addEventListener('click', () => {
-        renderFixerLines(fixedLines, 'fixed');
-        diagMeta.textContent = 'FIXED BY AI · Scoped ±25-line patch · POST /api/review/fix';
-        diagTitle.textContent = 'Replaced lines 12–16 and wrote directly to ui_manager.cpp';
-        diagBody.innerHTML = 'Focused lines 12–16 with ±25 lines of surrounding context, generated minimal replacement code without touching unrelated functions, and updated Monaco markers.';
-        fixerStatus.textContent = 'State: AI patch verified · Saved directly to ui_manager.cpp';
-      });
-
-      document.getElementById('fix-step-reset')?.addEventListener('click', () => {
-        renderFixerLines(bugLines, 'flagged');
-        diagMeta.textContent = 'CRITICAL · quality + memory_leak · Line 12-16';
-        diagTitle.textContent = 'Uninitialized memory access & missing vector insert';
-        diagBody.innerHTML = '<code>create_text</code> checks undefined <code>raw_data[0]</code> and returns early without incrementing <code>next_id_</code> or adding the component to <code>texts_</code>. Click <strong>Apply Suggestion</strong> (zero tokens) or <strong>Ask AI to Fix</strong> to patch only lines 12–16 directly on disk.';
-        fixerStatus.textContent = 'State: Flagged in Problems panel · Ready for line-by-line fix';
-      });
-
-      // Typed CLI rotation in hero
-      const typedEl = document.getElementById('typed-command');
-      const commands = [
-        'npm install && npm run desktop:installer',
-        'chmod +x Veriq-0.1.0.AppImage && ./Veriq-0.1.0.AppImage',
-        'npm run dev'
-      ];
-      if (typedEl && !reducedMotion) {
-        let cmdIdx = 0;
-        let charIdx = commands[0].length;
-        let deleting = false;
-        setInterval(() => {
-          const current = commands[cmdIdx];
-          if (!deleting) {
-            if (charIdx < current.length) {
-              charIdx++;
-              typedEl.textContent = current.slice(0, charIdx);
-            } else {
-              deleting = true;
-            }
-          } else {
-            if (charIdx > 0) {
-              charIdx--;
-              typedEl.textContent = current.slice(0, charIdx);
-            } else {
-              deleting = false;
-              cmdIdx = (cmdIdx + 1) % commands.length;
-            }
-          }
-        }, 95);
-      }
-
-      // Example report / architecture switcher
-      const tabReportBtn = document.getElementById('tab-btn-report');
-      const tabArchBtn = document.getElementById('tab-btn-arch');
-      const panelReport = document.getElementById('panel-report');
-      const panelArch = document.getElementById('panel-arch');
-      let activeExampleTab = 'report';
-
-      function selectExampleTab(name) {
-        activeExampleTab = name;
-        const isReport = name === 'report';
-        tabReportBtn.setAttribute('aria-selected', String(isReport));
-        tabArchBtn.setAttribute('aria-selected', String(!isReport));
-        panelReport.classList.toggle('hidden', !isReport);
-        panelArch.classList.toggle('hidden', isReport);
-      }
-      tabReportBtn.addEventListener('click', () => selectExampleTab('report'));
-      tabArchBtn.addEventListener('click', () => selectExampleTab('arch'));
-
-      // Severity filter
-      const filterButtons = document.querySelectorAll('.filter-btn');
-      const findingRows = document.querySelectorAll('.finding-row');
-      filterButtons.forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const sev = btn.getAttribute('data-sev');
-          filterButtons.forEach((b) => b.classList.toggle('is-active', b === btn));
-          findingRows.forEach((row) => {
-            const match = sev === 'all' || row.getAttribute('data-severity') === sev;
-            row.classList.toggle('hidden', !match);
-          });
-        });
-      });
-
-      // Copy code blocks & active markdown
-      document.querySelectorAll('.copy-btn').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          const text = btn.getAttribute('data-copy') || '';
-          try {
-            await navigator.clipboard.writeText(text);
-            const prev = btn.textContent;
-            btn.textContent = 'Copied';
-            setTimeout(() => { btn.textContent = prev; }, 1600);
-          } catch {
-            btn.textContent = 'Select & Copy';
-          }
-        });
-      });
-
-      const reportMarkdown = [
-        '# Veriq Code Review Report',
-        '',
-        '**Target:** `/home/apildv/Downloads/theseusship-(ship-0.1)`',
-        '**Generated By:** Gemini 3.1 Flash Lite (gemini · gemini-3.1-flash-lite)',
-        '**Overall Risk:** **HIGH**',
-        '**Scanned Files:** 22 | **Tokens:** ~10162 | **Duration:** 11.63s',
-        '',
-        '## Architectural Triage & Explain',
-        'This changeset involves a C++ engine with a Lua scripting layer and a React frontend. Immediate refactoring is required to address null pointer dereferences in the UI manager and input validation / path traversal in the Lua runtime and core ship logic.'
-      ].join('\n');
-
-      const archMarkdown = [
-        '# theseusship-(ship-0.1) — Architecture & Review Description',
-        '',
-        '**Generated:** 2026-12-05T12:43:48.308Z',
-        '**Generated By AI:** Gemini 3.1 Flash Lite (gemini · gemini-3.1-flash-lite)',
-        '**Files Analyzed:** 22',
-        '**Languages / File Types:** hpp (10), cpp (9), tsx (2), ts (1)',
-        '**Overall Risk Level:** HIGH',
-        '',
-        '## Subsystems',
-        '- UI System (button, text, ui_manager, ui_types)',
-        '- Lua Runtime (lua_bindings, lua_runtime)',
-        '- Core Engine (application, ship)',
-        '- Graphics Backend (raylib_backend, renderer)'
-      ].join('\n');
-
-      const copyExampleBtn = document.getElementById('copy-example-btn');
-      if (copyExampleBtn) {
-        copyExampleBtn.addEventListener('click', async () => {
-          const payload = activeExampleTab === 'report' ? reportMarkdown : archMarkdown;
-          try {
-            await navigator.clipboard.writeText(payload);
-            copyExampleBtn.textContent = 'Copied Summary';
-            setTimeout(() => { copyExampleBtn.textContent = 'Copy Active Markdown'; }, 1600);
-          } catch {
-            copyExampleBtn.textContent = 'Clipboard Blocked';
-          }
-        });
-      }
-    })();
-  </script>
+<script>
+(function(){
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches,FP=matchMedia('(pointer: fine)').matches;
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+// hero orchestrated reveal
+requestAnimationFrame(()=>setTimeout(()=>$('#hero').classList.add('go'),80));
+// reveals
+// magnetic buttons + screenshot tilt
+if(FP&&!RM){
+ $$('.mag').forEach(b=>{b.addEventListener('mousemove',e=>{const r=b.getBoundingClientRect();b.style.transform=`translate(${(e.clientX-r.left-r.width/2)*.25}px,${(e.clientY-r.top-r.height/2)*.35}px)`});b.addEventListener('mouseleave',()=>b.style.transform='')});
+ const sh=$('#shot');sh.addEventListener('mousemove',e=>{const r=sh.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;sh.style.transform=`perspective(1400px) rotateY(${x*3}deg) rotateX(${-y*3}deg)`});sh.addEventListener('mouseleave',()=>sh.style.transform='')}
+// scroll: progress bar, tape drift, shot depth
+const bar=$('#bar'),ta=$('#ta'),tb=$('#tb'),sh=$('#shot');
+const phrase=a=>Array(8).fill(a.map(t=>t+'<i>/</i>').join('')).join('');
+ta.innerHTML=phrase(['TELEMETRY: ON','800 EXTENSIONS NOBODY ASKED FOR','SLOP CODE','PAY PER REVIEW','MARKETPLACE WALLS']);
+tb.innerHTML=phrase(['ZERO TELEMETRY','$0 LOCAL RULES','OPEN VSX','BRING YOUR OWN AI','EDITS ON DISK']);
+let tick=false;function sc(){tick=false;const y=scrollY,m=Math.max(1,document.documentElement.scrollHeight-innerHeight);bar.style.transform=`scaleX(${y/m})`;
+ if(!RM){ta.style.transform=`translateX(${-(y*.35)%900}px)`;tb.style.transform=`translateX(${-900+(y*.3)%900}px)`;
+ const r=sh.getBoundingClientRect(),p=Math.min(1,Math.max(0,1-r.top/innerHeight));if(!sh.matches(':hover'))sh.style.transform=`perspective(1400px) rotateX(${(1-p)*7}deg) scale(${.95+p*.05})`}}
+addEventListener('scroll',()=>{if(!tick){tick=true;requestAnimationFrame(sc)}},{passive:true});sc();
+// particle stage
+(function(){
+const cv=$('#cv'),x=cv.getContext('2d'),ca=$('#ca'),cb=$('#cb'),cn=$('.count'),num=$('#cnum'),lab=$('#clab'),stage=$('#hero');
+let W,H,D,N,P=[],T=[],s=RM?1:0,mx=-999,my=-999,sent=0,win;
+const sm=(a,b,v)=>{v=Math.min(1,Math.max(0,(v-a)/(b-a)));return v*v*(3-2*v)};
+function targets(){const o=document.createElement('canvas');o.width=W;o.height=H;const c=o.getContext('2d');const fs=Math.min(W*.3,H*.48);c.font='800 '+fs+'px "Bricolage Grotesque",system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fff';c.fillText('veriq',W/2,H*.4);
+ const d=c.getImageData(0,0,W,H).data,pts=[],st=Math.max(3,Math.round(W/260));for(let j=0;j<H;j+=st)for(let i=0;i<W;i+=st)if(d[(j*W+i)*4+3]>128)pts.push([i,j]);
+ for(let k=pts.length-1;k>0;k--){const r=Math.random()*(k+1)|0;[pts[k],pts[r]]=[pts[r],pts[k]]}return pts}
+function reset(){D=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*D;cv.height=H*D;x.setTransform(D,0,0,D,0,0);
+ const ww=Math.min(300,W*.7),wh=ww*.62;win={x:W/2-ww/2,y:H*.4-wh/2,w:ww,h:wh};T=targets();N=Math.min(T.length,W<700?700:1600);P=[];
+ for(let k=0;k<N;k++){const p={};spawn(p,true);p.tx=T[k][0];p.ty=T[k][1];p.v=Math.random()<.18;P.push(p)}}
+function spawn(p,init){p.x=win.x+Math.random()*win.w;p.y=win.y+Math.random()*win.h;const a=Math.random()*6.283,sp=1.2+Math.random()*3.2;p.vx=Math.cos(a)*sp;p.vy=Math.sin(a)*sp;if(init){p.x+=p.vx*Math.random()*160;p.y+=p.vy*Math.random()*160}}
+function frame(){const top=stage.getBoundingClientRect().top,pr=Math.min(1,Math.max(0,-top/(stage.offsetHeight-innerHeight)));
+ if(!RM)s+=(sm(.18,.7,pr)-s)*.07;
+ x.fillStyle='rgba(12,12,15,'+(s>.5?.35:.22)+')';x.fillRect(0,0,W,H);
+ // window
+ const wa=Math.max(0,1-s*1.8);if(wa>0){x.strokeStyle='rgba(239,234,224,'+.5*wa+')';x.lineWidth=1;x.strokeRect(win.x,win.y,win.w,win.h);x.fillStyle='rgba(239,234,224,'+.25*wa+')';
+  for(let r=0;r<7;r++)x.fillRect(win.x+14,win.y+34+r*((win.h-50)/7),(.25+((r*37)%55)/100)*(win.w-28),4);
+  x.fillStyle='rgba(239,234,224,'+.6*wa+')';x.font='500 11px "IBM Plex Mono",monospace';x.fillText('your editor',win.x+12,win.y+19)}
+ const k=s*s*s,ease=.035+k*.13,r=Math.round(255+(239-255)*s),g=Math.round(77+(234-77)*s),b=Math.round(77+(224-77)*s);
+ for(let pass=0;pass<2;pass++){x.fillStyle=pass?'#a48fff':'rgb('+r+','+g+','+b+')';
+  for(let i=0;i<N;i++){const p=P[i];if(p.v!==!!pass)continue;
+   p.x+=p.vx*(1-s);p.y+=p.vy*(1-s);
+   if(s<.6&&(p.x<-20||p.x>W+20||p.y<-20||p.y>H+20)){spawn(p,false);if(i%9===0)sent++}
+   p.x+=(p.tx-p.x)*ease*(s>.05?1:0);p.y+=(p.ty-p.y)*ease*(s>.05?1:0);
+   const dx=p.x-mx,dy=p.y-my,dd=dx*dx+dy*dy;if(dd<9000){const f=(1-dd/9000)*(s>.8?7:2.5),l=Math.sqrt(dd)+.1;p.x+=dx/l*f;p.y+=dy/l*f}
+   const z=s>.8?2.4:1.8;x.fillRect(p.x,p.y,z,z)}}
+ const A=1-sm(.2,.4,pr),B=sm(.62,.82,pr);ca.style.opacity=A;ca.style.transform='translateY('+(1-A)*-30+'px)';cb.style.opacity=B;cb.style.transform='translateY('+(1-B)*30+'px)';cb.style.pointerEvents=B>.6?'auto':'none';
+ if(s<.5){sent+=2;num.textContent=(sent*37).toLocaleString();lab.textContent='packets leaving your machine';cn.classList.remove('zero')}else{num.textContent='0';lab.textContent='packets leaving your machine, with veriq';cn.classList.add('zero')}
+ requestAnimationFrame(frame)}
+addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect();mx=e.clientX-r.left;my=e.clientY-r.top});
+addEventListener('resize',reset);
+(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(()=>{reset();x.fillStyle='#0c0c0f';x.fillRect(0,0,W,H);frame()});
+})();
+// screenshots
+const imgs={desktop:['assets/image_134424ce.png','Reviewing demo_repo/database.py · NVIDIA NIM + Secret Shield'],ide:['assets/image_7e52706d.png','Reviewing theseusship-(ship-0.1) · Monaco + Problems panel'],settings:['assets/image_1f3febeb.png','Settings · Editor, Toolchain, Secrets, Open VSX']};
+const si=$('#shot-img');$$('.sw button').forEach(b=>b.onclick=()=>{$$('.sw button').forEach(x=>x.classList.toggle('on',x===b));const [s,c]=imgs[b.dataset.s];si.style.opacity=0;setTimeout(()=>{si.style.display='';si.nextElementSibling.style.display='none';si.src=s;si.alt=c;$('#cap').textContent=c;si.style.opacity=1},200)});
+// stack tabs
+const L=[
+['Compiler and project targets','CMakeLists.txt, veriq.targets.json, g++, python3, node','0 tokens','Real toolchain execution','Auto-discovers CMake, C++, Python and Node','Veriq parses CMakeLists.txt or reads veriq.targets.json, compiles with your toolchain and maps file:line:column errors back into Monaco.','{\n  "targets": [{\n    "id": "theseus-ship",\n    "kind": "cmake",\n    "sources": ["src/main.cpp"],\n    "flags": ["-std=c++20", "-Wall", "-Wextra"]\n  }]\n}'],
+['Deterministic evaluators','Secret Shield, C/C++ memory, Python, JS/TS','0 tokens','Zero-token static guards','Catch leaks and secrets before AI sees a byte','Pattern scanners run locally. Or switch to Offline Rule Evaluator for a fully air-gapped review.','veriq.secret-shield     AWS, GitHub, Gemini, Slack, PEM\nveriq.cpp-memory        malloc/free, strcpy, RAII\nveriq.python-essentials SQLi f-strings, bare except\nveriq.ts-strict         var, loose ==, unsafe DOM'],
+['Docs, Open VSX and secrets','instructions.md rules, extensions, server-side .env','config','Your rules, your extensions','Enforce team conventions in plain markdown','Install Open VSX themes and grammars, write rules in instructions.md, keep keys server-side in Settings.','# instructions.md\nReject raw owning pointers in UIManager;\nrequire ComponentHandle.\n\n# .env (server-side)\nGEMINI_API_KEY=...\nOLLAMA_HOST=http://localhost:11434'],
+['Local or API AI + line fixer','Ollama, LM Studio, Gemini, Claude','BYO model','Scoped patches, not rewrites','Ask AI to Fix touches ±25 lines, nothing else','Sends a tight slice around the diagnostic, patches Monaco directly and saves to disk.','POST /api/review/fix\n{ "file": "src/packages/ui/ui_manager.cpp",\n  "lineStart": 12, "lineEnd": 16 }\n→ replaces lines 12..16 and saves']];
+const tabs=$('#tabs'),insp=$('#insp');let cur=0,timer;
+L.forEach((l,k)=>{const b=document.createElement('button');b.className='tab';b.innerHTML=`<em>${l[2]}</em><b>${l[0]}</b><small>${l[1]}</small>`;b.onclick=()=>{pick(k,true)};tabs.appendChild(b)});
+function pick(k,user){cur=k;$$('.tab').forEach((t,j)=>{t.classList.remove('on');if(j===k){void t.offsetWidth;t.classList.add('on')}});const l=L[k];insp.innerHTML=`<h3>${l[4]}</h3><p>${l[5]}</p><pre class="c"></pre>`;insp.querySelector('pre').textContent=l[6];clearInterval(timer);if(!RM)timer=setInterval(()=>pick((cur+1)%4),6000)}
+pick(0);
+// fixer
+const bugL=[[10,'ComponentHandle UIManager::create_text(TextDesc desc) {',''],[11,'  if (desc.content.empty()) return ComponentHandle{0};',''],[12,'  if (raw_data[0] == 0) { // undefined symbol','bug'],[13,'    return ComponentHandle{0};','bug'],[14,'  }','bug'],[15,'  return ComponentHandle{next_id_}; // never inserted','bug'],[16,'// missing closing brace before find_text()','bug']];
+const fixL=[[10,'ComponentHandle UIManager::create_text(TextDesc desc) {',''],[11,'  if (desc.content.empty()) return ComponentHandle{0};',''],[12,'  const uint32_t id = next_id_++;','ok'],[13,'  texts_.emplace_back(id, std::move(desc));','ok'],[14,'  return ComponentHandle{id};','ok'],[15,'}','ok']];
+const code=$('#code');function draw(a){code.innerHTML='';a.forEach((r,k)=>{const d=document.createElement('div');d.className='cl '+r[2];d.style.animationDelay=k*45+'ms';const s=document.createElement('span'),t=document.createElement('span');s.textContent=r[0];t.textContent=r[1];d.append(s,t);code.appendChild(d)})}
+const set=(m,t,d,s,c)=>{$('#fm').textContent=m;$('#fm').className='sev '+c;$('#ft').textContent=t;$('#fd').textContent=d;$('#fs').textContent=s};
+draw(bugL);
+$('#b-scan').onclick=()=>{draw(bugL);set('CRITICAL · quality + memory_leak','Uninitialized access and missing insert','create_text checks an undefined raw_data[0] and returns before adding the component to texts_.','Scanned locally. Lines 12–16 highlighted.','CRITICAL')};
+$('#b-apply').onclick=()=>{draw(fixL);set('PATCHED · deterministic · 0 tokens','Applied suggestion to lines 12–16','Removed the bad check, inserted into texts_ with next_id_++, closed the brace.','Saved to disk. 0 tokens used.','MEDIUM')};
+$('#b-ai').onclick=()=>{draw(fixL);set('FIXED BY AI · ±25 lines','Replaced lines 12–16 only','Sent surrounding context, wrote a minimal replacement, left other functions alone.','Patch verified. Saved to ui_manager.cpp.','MEDIUM')};
+$('#b-reset').onclick=()=>{draw(bugL);set('CRITICAL · quality + memory_leak','Uninitialized access and missing insert','create_text checks an undefined raw_data[0] and returns before adding the component to texts_.','Flagged in Problems panel. Ready to fix.','CRITICAL')};
+// findings
+const F=[['CRITICAL','Accessing uninitialized or invalid memory','ui_manager.cpp:12 · quality · certain','create_text checks raw_data[0], which is not defined in UIManager. Likely a copy-paste leftover that breaks compilation or causes undefined behavior.','Remove the check entirely.'],
+['CRITICAL','Uninitialized access and logic error','ui_manager.cpp:12-16 · memory_leak · certain','create_text returns early without incrementing next_id_ or adding the text to texts_.','ComponentHandle UIManager::create_text(TextDesc desc) { const uint32_t id = next_id_++; texts_.emplace_back(id, std::move(desc)); return ComponentHandle{id}; }'],
+['CRITICAL','Missing function body and logic error','ui_manager.cpp:16 · quality · certain','The text object is never added to texts_, and a closing brace is missing before find_text.','Add texts_.emplace_back(id, std::move(desc)); and close the function.'],
+['HIGH','CWE-476: NULL pointer dereference','ui_manager.cpp:12-15 · security · high','raw_data is not defined in this file or class, risking a crash or undefined behavior.','Remove the check or validate the TextDesc argument.'],
+['HIGH','Stack manipulation risk in pcall_with_traceback','lua_runtime.cpp:91 · quality · high','fn_index assumes the Lua stack is exactly as expected. Other pushes or pops break the index.','Use lua_gettop(L_) - nargs and verify stack depth first.'],
+['MEDIUM','CWE-22: path traversal','ship.cpp:53-54 · security · medium','The entry script path comes from the command line with only an existence check.','Resolve the path, require it inside apps/, reject ../ sequences.'],
+['MEDIUM','Static initialization order risk','lua_bindings.cpp:17 · quality · high','A static char address used as a registry key can be fragile across translation units.','Use a static const char* key or a unique pointer.'],
+['MEDIUM','CWE-20: improper input validation','lua_bindings.cpp:182-190 · security · high','l_button_set_text passes a Lua string to the UI with no length check.','Validate new_text length before calling button->set_text().']];
+const fl=$('#findings'),ft=$('#filters');
+F.forEach(f=>{const d=document.createElement('div');d.className='f';d.dataset.s=f[0];const a=document.createElement('div');a.className='sev '+f[0];a.textContent='['+f[0]+']';const b=document.createElement('div');const h=document.createElement('h3');h.textContent=f[1];const l=document.createElement('div');l.className='loc';l.textContent='TheseusShip/src/…/'+f[2];const p=document.createElement('p');p.textContent=f[3];const r=document.createElement('pre');r.textContent=f[4];b.append(h,l,p,r);d.append(a,b);fl.appendChild(d)});
+['all','CRITICAL','HIGH','MEDIUM'].forEach((s,k)=>{const b=document.createElement('button');const c=s==='all'?F.length:F.filter(f=>f[0]===s).length;b.textContent=(s==='all'?'All':s[0]+s.slice(1).toLowerCase())+' ('+c+')';if(!k)b.className='on';b.onclick=()=>{$$('#filters button').forEach(x=>x.classList.toggle('on',x===b));$$('.f').forEach(f=>{f.classList.toggle('hide',s!=='all'&&f.dataset.s!==s);if(!f.classList.contains('hide')){f.style.animation='none';void f.offsetWidth;f.style.animation=''}})};ft.appendChild(b)});
+// copy
+$$('.cp').forEach(b=>b.onclick=async()=>{try{await navigator.clipboard.writeText(b.dataset.copy);b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1500)}catch{b.textContent='Select + copy'}});
+// OS detect
+const ua=navigator.userAgent.toLowerCase(),cta=$('#hero-download-cta');
+if(ua.includes('windows')){$('#pkg-windows-card').querySelector('.box')||$('#pkg-windows-card').classList.add('rec');$('#badge-windows').classList.remove('hidden');cta.textContent='Download for Windows'}
+else if(ua.includes('linux')&&!ua.includes('android')){$('#pkg-linux-card').classList.add('rec');$('#badge-linux').classList.remove('hidden');cta.textContent='Download for Linux'}
+})();
+</script>
 </body>
 </html>
