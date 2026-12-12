@@ -163,8 +163,11 @@ footer a:hover{color:var(--bone)}
 <div id="bar"></div>
 <nav><div class="wrap">
   <a href="#top" class="logo">veriq<i>.</i></a>
-  <div class="links"><a href="#roast">Why leave</a><a href="#stack">How it works</a><a href="#examples">Real output</a><a href="#download">Download</a><a href="https://github.com/apilbhandarimss/Veriq" target="_blank" rel="noopener noreferrer">GitHub</a></div>
-  <a href="#download" class="btn mag">Download</a>
+  <div class="links"><a href="#roast">Why leave</a><a href="#stack">How it works</a><a href="#examples">Real output</a><a href="#download">Download</a><a href="#web-preview">Web Preview</a><a href="https://github.com/apilbhandarimss/Veriq" target="_blank" rel="noopener noreferrer">GitHub</a></div>
+  <div style="display:flex;align-items:center;gap:.55rem;flex-shrink:0">
+    <a href="#web-preview" class="btn ghost mag" style="padding:.58rem 1rem;font-size:.84rem">Web Preview</a>
+    <a href="#download" class="btn mag" style="padding:.58rem 1rem;font-size:.84rem">Download</a>
+  </div>
 </div></nav>
 
 <main id="top">
@@ -175,7 +178,7 @@ footer a:hover{color:var(--bone)}
     <div class="copy"><div class="wrap swap">
       <div id="ca"><h1>VScode is talking about you.</h1><p class="sub">Every keystroke, every crash, every extension. Scroll down to see.</p></div>
       <div id="cb"><h1>Not this one.</h1><p class="sub"><b>Veriq</b> is a lightweight desktop editor and reviewer. Compiler and local rules first, for $0. The AI you already pay for second. Nothing phones home.</p>
-        <div class="cta"><a href="#download" class="btn mag" id="hero-download-cta">Download desktop app</a><a href="#quickstart-source" class="btn ghost mag">Build from source</a><a href="https://github.com/apilbhandarimss/Veriq" target="_blank" rel="noopener noreferrer" class="btn ghost mag">GitHub</a></div></div>
+        <div class="cta"><a href="#download" class="btn mag" id="hero-download-cta">Download desktop app</a><a href="#web-preview" class="btn ghost mag">Web preview</a><a href="#quickstart-source" class="btn ghost mag">Build from source</a><a href="https://github.com/apilbhandarimss/Veriq" target="_blank" rel="noopener noreferrer" class="btn ghost mag">GitHub</a></div></div>
     </div></div>
     <a href="#shot" class="scue" id="scue" aria-label="Scroll down"><span class="scue-mouse"><i></i></span><span>Scroll to explore <span class="scue-arrow">&darr;</span></span></a>
   </div>
@@ -279,11 +282,23 @@ npm run desktop:installer</pre></div></div>
     <div class="box rv" style="transition-delay:.1s"><h3>First review</h3><p>Click <strong>Project</strong>, pick a model (or Offline Rule Evaluator for 0 tokens), hit <strong>Review</strong>. Save and review the active file with <code>Ctrl/Cmd+S</code>.</p></div>
   </div>
 </div></section>
+
+<section id="web-preview" style="padding-top:1rem"><div class="wrap">
+  <div class="warn rv">
+    <div class="k">Browser Sandbox · Limited Mode</div>
+    <h3>Web Preview <i>(may not have as many features as app)</i></h3>
+    <p>You can try Veriq directly in your browser before installing. Note that the hosted web preview <em>may not be as rich as the desktop app</em> — full direct-on-disk workspace editing, native C++/CMake compilation, local <code>.env</code> switching, and local Ollama access are built for the installed Linux <code>.AppImage</code>, Windows <code>.exe</code>, or self-hosted build.</p>
+    <div class="cta" style="margin-top:1.4rem">
+      <a href="https://veriq-studio.ai.studio/" target="_blank" rel="noopener noreferrer" class="btn mag">Open Web Preview &nearr;</a>
+      <a href="#download" class="btn ghost mag">Download Desktop App</a>
+    </div>
+  </div>
+</div></section>
 </main>
 
 <footer><div class="wrap">
   <div><strong>veriq.</strong> Open-source code editor and review workbench</div>
-  <div style="display:flex;gap:1.4rem;flex-wrap:wrap"><a href="https://github.com/apilbhandarimss/Veriq" target="_blank" rel="noopener noreferrer">GitHub</a><a href="#download">Download</a><a href="#examples">Examples</a><a href="#top">Top</a></div>
+  <div style="display:flex;gap:1.4rem;flex-wrap:wrap"><a href="https://github.com/apilbhandarimss/Veriq" target="_blank" rel="noopener noreferrer">GitHub</a><a href="#download">Download</a><a href="#web-preview">Web Preview</a><a href="#examples">Examples</a><a href="#top">Top</a></div>
 </div></footer>
 
 <script>
