@@ -31,7 +31,7 @@ nav .wrap{display:flex;align-items:center;justify-content:space-between;padding-
 .stage{height:340vh;padding:0}
 .pin{position:sticky;top:0;height:100vh;overflow:hidden}
 #cv{position:absolute;inset:0;width:100%;height:100%}
-.copy{position:absolute;left:0;right:0;bottom:8vh}
+.copy{position:absolute;left:0;right:0;bottom:12vh}
 .swap{display:grid}.swap>*{grid-area:1/1;align-self:end}
 .copy h1{font-size:clamp(2.4rem,6vw,5.2rem);line-height:.96;letter-spacing:-.04em;font-weight:800;max-width:13ch}
 .sub{color:var(--dim);font-size:1.1rem;max-width:34rem;margin-top:1rem}.sub b{color:var(--bone)}
@@ -39,6 +39,12 @@ nav .wrap{display:flex;align-items:center;justify-content:space-between;padding-
 .count{position:absolute;top:5.5rem;right:1.5rem;text-align:right;font-family:var(--m);font-size:.78rem;color:var(--dim)}
 .count strong{display:block;font:800 clamp(2rem,5vw,4rem)/1 var(--d);letter-spacing:-.04em;color:var(--bad);font-variant-numeric:tabular-nums}
 .count.zero strong{color:var(--ok)}
+.scue{position:absolute;left:50%;bottom:1.25rem;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:.4rem;font-family:var(--m);font-size:.76rem;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--tape);z-index:10;transition:opacity .25s}
+.scue-mouse{width:22px;height:34px;border:1.5px solid var(--tape);border-radius:999px;display:flex;justify-content:center;padding-top:6px}
+.scue-mouse i{display:block;width:3px;height:7px;border-radius:999px;background:var(--tape);animation:scrolldot 1.3s var(--e) infinite}
+.scue-arrow{animation:scrollbob 1.3s var(--e) infinite;display:inline-block}
+@keyframes scrolldot{0%{transform:translateY(0);opacity:1}75%{transform:translateY(12px);opacity:0}100%{transform:translateY(0);opacity:0}}
+@keyframes scrollbob{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
 /* hero */
 .hero{padding:5rem 0 4rem;overflow:hidden}
 .tag{font-family:var(--m);font-size:.8rem;color:var(--dim);display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1.6rem}
@@ -167,10 +173,11 @@ footer a:hover{color:var(--bone)}
     <canvas id="cv" aria-hidden="true"></canvas>
     <div class="count"><small id="clab">packets leaving your machine</small><strong id="cnum">0</strong></div>
     <div class="copy"><div class="wrap swap">
-      <div id="ca"><h1>Your editor is talking about you.</h1><p class="sub">Every keystroke, every crash, every extension. Scroll.</p></div>
+      <div id="ca"><h1>VScode is talking about you.</h1><p class="sub">Every keystroke, every crash, every extension. Scroll down to see.</p></div>
       <div id="cb"><h1>Not this one.</h1><p class="sub"><b>Veriq</b> is a lightweight desktop editor and reviewer. Compiler and local rules first, for $0. The AI you already pay for second. Nothing phones home.</p>
         <div class="cta"><a href="#download" class="btn mag" id="hero-download-cta">Download desktop app</a><a href="#quickstart-source" class="btn ghost mag">Build from source</a></div></div>
     </div></div>
+    <a href="#shot" class="scue" id="scue" aria-label="Scroll down"><span class="scue-mouse"><i></i></span><span>Scroll to explore <span class="scue-arrow">&darr;</span></span></a>
   </div>
 </section>
 <section style="padding:4rem 0 5rem"><div class="wrap">
@@ -301,7 +308,7 @@ let tick=false;function sc(){tick=false;const y=scrollY,m=Math.max(1,document.do
 addEventListener('scroll',()=>{if(!tick){tick=true;requestAnimationFrame(sc)}},{passive:true});sc();
 // particle stage
 (function(){
-const cv=$('#cv'),x=cv.getContext('2d'),ca=$('#ca'),cb=$('#cb'),cn=$('.count'),num=$('#cnum'),lab=$('#clab'),stage=$('#hero');
+const cv=$('#cv'),x=cv.getContext('2d'),ca=$('#ca'),cb=$('#cb'),cn=$('.count'),num=$('#cnum'),lab=$('#clab'),scue=$('#scue'),stage=$('#hero');
 let W,H,D,N,P=[],T=[],s=RM?1:0,mx=-999,my=-999,sent=0,win;
 const sm=(a,b,v)=>{v=Math.min(1,Math.max(0,(v-a)/(b-a)));return v*v*(3-2*v)};
 function targets(){const o=document.createElement('canvas');o.width=W;o.height=H;const c=o.getContext('2d');const fs=Math.min(W*.3,H*.48);c.font='800 '+fs+'px "Bricolage Grotesque",system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fff';c.fillText('veriq',W/2,H*.4);
@@ -317,7 +324,7 @@ function frame(){const top=stage.getBoundingClientRect().top,pr=Math.min(1,Math.
  // window
  const wa=Math.max(0,1-s*1.8);if(wa>0){x.strokeStyle='rgba(239,234,224,'+.5*wa+')';x.lineWidth=1;x.strokeRect(win.x,win.y,win.w,win.h);x.fillStyle='rgba(239,234,224,'+.25*wa+')';
   for(let r=0;r<7;r++)x.fillRect(win.x+14,win.y+34+r*((win.h-50)/7),(.25+((r*37)%55)/100)*(win.w-28),4);
-  x.fillStyle='rgba(239,234,224,'+.6*wa+')';x.font='500 11px "IBM Plex Mono",monospace';x.fillText('your editor',win.x+12,win.y+19)}
+  x.fillStyle='rgba(239,234,224,'+.6*wa+')';x.font='500 11px "IBM Plex Mono",monospace';x.fillText('VScode',win.x+12,win.y+19)}
  const k=s*s*s,ease=.035+k*.13,r=Math.round(255+(239-255)*s),g=Math.round(77+(234-77)*s),b=Math.round(77+(224-77)*s);
  for(let pass=0;pass<2;pass++){x.fillStyle=pass?'#a48fff':'rgb('+r+','+g+','+b+')';
   for(let i=0;i<N;i++){const p=P[i];if(p.v!==!!pass)continue;
@@ -326,9 +333,10 @@ function frame(){const top=stage.getBoundingClientRect().top,pr=Math.min(1,Math.
    p.x+=(p.tx-p.x)*ease*(s>.05?1:0);p.y+=(p.ty-p.y)*ease*(s>.05?1:0);
    const dx=p.x-mx,dy=p.y-my,dd=dx*dx+dy*dy;if(dd<9000){const f=(1-dd/9000)*(s>.8?7:2.5),l=Math.sqrt(dd)+.1;p.x+=dx/l*f;p.y+=dy/l*f}
    const z=s>.8?2.4:1.8;x.fillRect(p.x,p.y,z,z)}}
- const A=1-sm(.2,.4,pr),B=sm(.62,.82,pr);ca.style.opacity=A;ca.style.transform='translateY('+(1-A)*-30+'px)';cb.style.opacity=B;cb.style.transform='translateY('+(1-B)*30+'px)';cb.style.pointerEvents=B>.6?'auto':'none';
+ const A=1-sm(.2,.4,pr),B=sm(.62,.82,pr);ca.style.opacity=A;ca.style.transform='translateY('+(1-A)*-30+'px)';cb.style.opacity=B;cb.style.transform='translateY('+(1-B)*30+'px)';cb.style.pointerEvents=B>.6?'auto':'none';if(scue){scue.style.opacity=A;scue.style.pointerEvents=A>.2?'auto':'none'}
  if(s<.5){sent+=2;num.textContent=(sent*37).toLocaleString();lab.textContent='packets leaving your machine';cn.classList.remove('zero')}else{num.textContent='0';lab.textContent='packets leaving your machine, with veriq';cn.classList.add('zero')}
  requestAnimationFrame(frame)}
+if(scue)scue.onclick=e=>{e.preventDefault();scrollTo({top:Math.round((stage.offsetHeight-innerHeight)*.78),behavior:'smooth'})};
 addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect();mx=e.clientX-r.left;my=e.clientY-r.top});
 addEventListener('resize',reset);
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(()=>{reset();x.fillStyle='#0c0c0f';x.fillRect(0,0,W,H);frame()});
