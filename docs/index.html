@@ -996,7 +996,69 @@
     .subsystem-item h4 { font-family: var(--font-display); font-size: 1rem; margin: 0 0 0.35rem 0; color: var(--text-main); }
     .subsystem-item p { font-size: 0.875rem; color: var(--text-sub); margin: 0; }
 
-    /* Quickstart */
+    /* Desktop Packages & Quickstart */
+    .download-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    .download-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 1.25rem;
+    }
+    .download-card.is-recommended {
+      border-color: rgba(245, 158, 11, 0.45);
+      background: linear-gradient(180deg, rgba(245, 158, 11, 0.045) 0%, var(--bg-surface) 55%);
+    }
+    .download-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 0.5rem;
+    }
+    .download-os {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-sub);
+    }
+    .download-tag {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--warn-amber);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      background: rgba(245, 158, 11, 0.08);
+      padding: 0.18rem 0.5rem;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+    .download-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .download-meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.9rem 1.25rem;
+      margin-bottom: 2.5rem;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      border-radius: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-sub);
+    }
     .steps-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
     .code-block {
       position: relative;
@@ -1083,6 +1145,7 @@
       .split-showcase,
       .advisory-grid,
       .ide-grid,
+      .download-grid,
       .steps-grid,
       .subsystems-grid {
         grid-template-columns: 1fr;
@@ -1120,7 +1183,7 @@
     <a href="#capabilities" class="rail-link" data-target="capabilities"><span class="rail-label">01 3D Stack &amp; Fixer</span><span class="rail-bar"></span></a>
     <a href="#advisory" class="rail-link" data-target="advisory"><span class="rail-label">02 Beta &amp; Tokens</span><span class="rail-bar"></span></a>
     <a href="#examples" class="rail-link" data-target="examples"><span class="rail-label">03 Real Output</span><span class="rail-bar"></span></a>
-    <a href="#quickstart" class="rail-link" data-target="quickstart"><span class="rail-label">04 Quickstart</span><span class="rail-bar"></span></a>
+    <a href="#download" class="rail-link" data-target="quickstart"><span class="rail-label">04 Download &amp; Setup</span><span class="rail-bar"></span></a>
   </aside>
 
   <!-- Top Bar Contract: 3 clean zones -->
@@ -1131,9 +1194,9 @@
         <a href="#philosophy">Philosophy</a>
         <a href="#capabilities">Capabilities</a>
         <a href="#examples">Examples</a>
-        <a href="#quickstart">Quickstart</a>
+        <a href="#download">Download</a>
       </nav>
-      <a href="#quickstart" class="btn-primary">Run Locally</a>
+      <a href="#download" class="btn-primary">Download App</a>
     </div>
   </header>
 
@@ -1147,7 +1210,7 @@
         <div class="eyebrow-meta reveal-left">
           <span class="beta-note">Public Beta</span>
           <span class="sep" aria-hidden="true">·</span>
-          <span>Open-Source Workbench</span>
+          <span>Linux .AppImage &amp; Windows .exe</span>
           <span class="sep" aria-hidden="true">·</span>
           <span>Zero Telemetry</span>
           <span class="sep" aria-hidden="true">·</span>
@@ -1158,17 +1221,17 @@
           <div class="reveal-left">
             <h1 class="hero-title">Introducing Veriq</h1>
             <p class="hero-lead">
-              A lightweight code editor and review workbench with both local and API AI support, deterministic local evaluators, direct filesystem editing, and Open VSX extensions — without subscriptions or background telemetry.
+              A lightweight desktop code editor and review workbench with both local and API AI support, deterministic local evaluators, direct filesystem editing, and Open VSX extensions — available directly as a Linux AppImage and Windows Installer.
             </p>
           </div>
           <div class="hero-actions-block reveal-right delay-1">
             <div class="cta-row">
-              <a href="#quickstart" class="btn-primary">Start Locally on Port 3000</a>
-              <a href="#examples" class="btn-secondary">Inspect Real Output</a>
+              <a href="#download" class="btn-primary" id="hero-download-cta">Download Desktop App</a>
+              <a href="#quickstart-source" class="btn-secondary">Build from Source</a>
             </div>
             <div class="typed-cli" aria-label="Launch command preview">
               <span>$</span>
-              <span id="typed-command">npm install &amp;&amp; npm run dev</span>
+              <span id="typed-command">npm install &amp;&amp; npm run desktop:installer</span>
               <span class="typed-caret" aria-hidden="true"></span>
             </div>
           </div>
@@ -1182,22 +1245,23 @@
 
           <div class="media-stage tilt-surface reveal-tilt" id="hero-media-stage" style="margin-top: 0;">
             <div class="media-stage-bar">
-              <span id="stage-caption">Veriq Workbench · Reviewing theseusship-(ship-0.1)</span>
+              <span id="stage-caption">Veriq Desktop App · Reviewing demo_repo/database.py with NVIDIA NIM &amp; Secret Shield</span>
               <div class="stage-switcher" role="group" aria-label="Screenshot view switcher">
-                <button class="stage-tab is-active" type="button" data-shot="ide">IDE Workbench</button>
+                <button class="stage-tab is-active" type="button" data-shot="desktop">Desktop App</button>
+                <button class="stage-tab" type="button" data-shot="ide">TheseusShip Review</button>
                 <button class="stage-tab" type="button" data-shot="settings">Settings &amp; Extensions</button>
               </div>
             </div>
             <div class="media-frame">
               <img
                 id="hero-stage-img"
-                src="assets/image_7e52706d.png"
-                alt="Veriq IDE workbench showing the theseusship-(ship-0.1) project tree, index.html in Monaco editor, and 8 code quality, memory leak, and security findings in the Problems panel"
+                src="assets/image_134424ce.png"
+                alt="Veriq Desktop application window showing demo_repo/database.py in the Monaco editor, SQL injection and bare except diagnostics, NVIDIA NIM active model, and Secret Shield / Python Essentials findings in the Problems panel"
                 referrerpolicy="no-referrer"
                 onerror="this.style.display='none'; this.nextElementSibling.style.display='block';"
               />
               <div class="media-fallback">
-                Veriq Workbench Screenshot (assets/image_7e52706d.png) — Direct-on-disk Monaco IDE with real-time Problems &amp; Architecture summary.
+                Veriq Desktop App Screenshot (assets/image_134424ce.png) — Native Electron workbench with Monaco Editor, Problems panel, and Local/API AI.
               </div>
             </div>
           </div>
@@ -1712,15 +1776,88 @@
       </div>
     </section>
 
-    <!-- 5. Running Instructions & Quickstart -->
+    <!-- 5. Direct Desktop Downloads & Quickstart -->
     <section id="quickstart" class="slide-section">
-      <div class="container slide-frame">
-        <div class="section-kicker reveal-left">04. Running Veriq Locally</div>
-        <h2 class="section-title reveal-tilt">Up in under two minutes.</h2>
+      <div class="container slide-frame" id="download">
+        <div class="section-kicker reveal-left">04. Download Desktop Packages &amp; Quickstart</div>
+        <h2 class="section-title reveal-tilt">Download directly for Linux or Windows.</h2>
         <p class="section-desc reveal">
-          Requires Node.js 20+ (Node 22 recommended). Veriq serves the Monaco editor, Open VSX client, build/terminal runner, and review engine locally on port <code>3000</code>.
+          Install Veriq as a standalone desktop workbench via the direct <code>.AppImage</code> or <code>.exe</code> package below, or run the local web server from source on port <code>3000</code>.
         </p>
 
+        <div class="download-grid">
+          <article class="surface-card tilt-surface download-card reveal-left" id="pkg-linux-card">
+            <div>
+              <div class="download-head">
+                <span class="download-os">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="14" rx="2"></rect>
+                    <path d="M7 9l3 2.5L7 14M12 14h4M4 20h16"></path>
+                  </svg>
+                  Linux (x86_64) · AppImage
+                </span>
+                <span class="download-tag hidden" id="badge-linux">Detected OS</span>
+              </div>
+              <h3 class="card-title">Veriq for Linux (<code>.AppImage</code>)</h3>
+              <p class="card-body">
+                Self-contained desktop package with bundled Monaco editor, local Node server, deterministic evaluators, and <code>.env</code> switcher. No system installation required.
+              </p>
+              <div class="code-block">
+                <button class="copy-btn" type="button" data-copy="chmod +x Veriq-0.1.0.AppImage&#10;./Veriq-0.1.0.AppImage">Copy</button>
+<pre>chmod +x Veriq-0.1.0.AppImage
+./Veriq-0.1.0.AppImage</pre>
+              </div>
+            </div>
+            <div class="download-actions">
+              <a
+                id="dl-linux-appimage"
+                class="btn-primary"
+                href="https://github.com/apilbhandarimss/Veriq/releases/latest/download/Veriq-0.1.0.AppImage"
+                download="Veriq-0.1.0.AppImage"
+              >Download .AppImage</a>
+              <span class="slab-meta">Veriq-0.1.0.AppImage</span>
+            </div>
+          </article>
+
+          <article class="surface-card tilt-surface download-card reveal-right delay-1" id="pkg-windows-card">
+            <div>
+              <div class="download-head">
+                <span class="download-os">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M3 5.2L10.5 4v7.5H3V5.2zm8.7-1.4L21 2.5v9h-9.3V3.8zM3 12.5h7.5V20L3 18.8v-6.3zm8.7 0H21v9l-9.3-1.4v-7.6z"></path>
+                  </svg>
+                  Windows (x64) · Setup .exe
+                </span>
+                <span class="download-tag hidden" id="badge-windows">Detected OS</span>
+              </div>
+              <h3 class="card-title">Veriq for Windows (<code>.exe</code>)</h3>
+              <p class="card-body">
+                Direct Windows installer with Start Menu &amp; Desktop shortcuts, integrated <code>Open .env File</code> launcher, and local CMake/Python/Node toolchain support.
+              </p>
+              <div class="code-block">
+                <button class="copy-btn" type="button" data-copy="Veriq-Setup-0.1.0.exe">Copy</button>
+<pre># Run the installer directly:
+Veriq-Setup-0.1.0.exe</pre>
+              </div>
+            </div>
+            <div class="download-actions">
+              <a
+                id="dl-windows-exe"
+                class="btn-primary"
+                href="https://github.com/apilbhandarimss/Veriq/releases/latest/download/Veriq-Setup-0.1.0.exe"
+                download="Veriq-Setup-0.1.0.exe"
+              >Download .exe Installer</a>
+              <span class="slab-meta">Veriq-Setup-0.1.0.exe</span>
+            </div>
+          </article>
+        </div>
+
+        <div class="download-meta-bar reveal">
+          <span>Both packages embed the offline Monaco workbench and work with Ollama, NVIDIA NIM, Gemini, Claude, or 0-token Offline Rule Evaluator.</span>
+          <a id="dl-all-releases" href="https://github.com/apilbhandarimss/Veriq/releases" target="_blank" rel="noopener noreferrer" style="color: var(--text-main); text-decoration: underline; text-underline-offset: 4px;">View All Releases &amp; Checksums &rarr;</a>
+        </div>
+
+        <div id="quickstart-source" class="section-kicker reveal-left" style="margin-top: 1rem;">Or Run / Package from Source (Node.js 20+)</div>
         <div class="steps-grid">
           <div class="surface-card tilt-surface reveal-left">
             <div class="card-index">Step 01</div>
@@ -1737,24 +1874,24 @@ npm install</pre>
           <div class="surface-card tilt-surface reveal-right delay-1">
             <div class="card-index">Step 02</div>
             <h3 class="card-title">Configure Providers (Optional for Offline Mode)</h3>
-            <p class="card-body">Copy <code>.env.example</code> to <code>.env</code> and add only the keys you use, or run completely offline with Ollama or the Offline Rule Evaluator.</p>
+            <p class="card-body">Copy <code>.env.example</code> to <code>.env</code> (or use <strong>Open .env File</strong> inside the desktop app) and add only the keys you use.</p>
             <div class="code-block">
-              <button class="copy-btn" type="button" data-copy="cp .env.example .env&#10;# Set GEMINI_API_KEY, ANTHROPIC_API_KEY,&#10;# OLLAMA_HOST=http://localhost:11434, or OPENAI_BASE_URL">Copy</button>
+              <button class="copy-btn" type="button" data-copy="cp .env.example .env&#10;# Set GEMINI_API_KEY, NVIDIA_API_KEY,&#10;# ANTHROPIC_API_KEY, or OLLAMA_HOST=http://localhost:11434">Copy</button>
 <pre>cp .env.example .env
-# Set GEMINI_API_KEY, ANTHROPIC_API_KEY,
-# OLLAMA_HOST=http://localhost:11434, or OPENAI_BASE_URL</pre>
+# Set GEMINI_API_KEY, NVIDIA_API_KEY,
+# ANTHROPIC_API_KEY, or OLLAMA_HOST=http://localhost:11434</pre>
             </div>
           </div>
 
           <div class="surface-card tilt-surface reveal-left">
             <div class="card-index">Step 03</div>
-            <h3 class="card-title">Start the Workbench</h3>
-            <p class="card-body">Launch Veriq in development mode or build for production. Open <code>http://localhost:3000</code> in your browser and open any local folder directly on disk.</p>
+            <h3 class="card-title">Launch Web or Build Desktop Packages</h3>
+            <p class="card-body">Run the local browser server on <code>http://localhost:3000</code> or package your own <code>.AppImage</code> / <code>.exe</code> installer locally.</p>
             <div class="code-block">
-              <button class="copy-btn" type="button" data-copy="npm run dev&#10;# or production build:&#10;npm run build &amp;&amp; npm start">Copy</button>
+              <button class="copy-btn" type="button" data-copy="npm run dev&#10;# or build Linux .AppImage / Windows .exe:&#10;npm run desktop:installer">Copy</button>
 <pre>npm run dev
-# or production build:
-npm run build &amp;&amp; npm start</pre>
+# or build Linux .AppImage / Windows .exe:
+npm run desktop:installer</pre>
             </div>
           </div>
 
@@ -1764,7 +1901,7 @@ npm run build &amp;&amp; npm start</pre>
             <p class="card-body">Click <strong>Project</strong> to browse a local folder or file path on disk, pick a model (or <strong>Offline Rule Evaluator</strong> to spend 0 tokens), and click <strong>Review</strong>.</p>
             <ul class="rule-list">
               <li><span class="r-name">Shortcut: Save &amp; Review Active File</span><span class="r-cost">Ctrl+S / Cmd+S</span></li>
-              <li><span class="r-name">Export Architecture Overview</span><span class="r-cost">Make a Description</span></li>
+              <li><span class="r-name">Export Architecture Overview</span><span class="r-cost">Description</span></li>
               <li><span class="r-name">Install Themes &amp; Grammars</span><span class="r-cost">Extensions &rarr; Open VSX</span></li>
             </ul>
           </div>
@@ -1781,8 +1918,9 @@ npm run build &amp;&amp; npm start</pre>
       </div>
       <div class="footer-links">
         <a href="https://github.com/apilbhandarimss/Veriq" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+        <a href="#download">Download (.AppImage / .exe)</a>
         <a href="#examples">TheseusShip Examples</a>
-        <a href="#quickstart">Running Instructions</a>
+        <a href="#quickstart-source">Build from Source</a>
         <a href="#top">Back to top</a>
       </div>
     </div>
@@ -1938,7 +2076,36 @@ npm run build &amp;&amp; npm start</pre>
         });
       }
 
-      // Hero screenshot switcher (IDE Workbench <-> Settings & Extensions)
+      // Direct package links (edit here if hosting binaries at custom paths, e.g. ./downloads/...)
+      const RELEASE_PACKAGES = {
+        linuxAppImage: 'https://github.com/apilbhandarimss/Veriq/releases/latest/download/Veriq-0.1.0.AppImage',
+        windowsExe: 'https://github.com/apilbhandarimss/Veriq/releases/latest/download/Veriq-Setup-0.1.0.exe',
+        allReleases: 'https://github.com/apilbhandarimss/Veriq/releases'
+      };
+
+      const dlLinuxEl = document.getElementById('dl-linux-appimage');
+      const dlWinEl = document.getElementById('dl-windows-exe');
+      const dlAllEl = document.getElementById('dl-all-releases');
+      if (dlLinuxEl) dlLinuxEl.href = RELEASE_PACKAGES.linuxAppImage;
+      if (dlWinEl) dlWinEl.href = RELEASE_PACKAGES.windowsExe;
+      if (dlAllEl) dlAllEl.href = RELEASE_PACKAGES.allReleases;
+
+      // Highlight recommended package for visitor OS
+      const ua = (navigator.userAgent || '').toLowerCase();
+      const isWinClient = ua.includes('windows');
+      const isLinuxClient = ua.includes('linux') && !ua.includes('android');
+      const heroCta = document.getElementById('hero-download-cta');
+      if (isWinClient) {
+        document.getElementById('pkg-windows-card')?.classList.add('is-recommended');
+        document.getElementById('badge-windows')?.classList.remove('hidden');
+        if (heroCta) heroCta.textContent = 'Download for Windows (.exe)';
+      } else if (isLinuxClient) {
+        document.getElementById('pkg-linux-card')?.classList.add('is-recommended');
+        document.getElementById('badge-linux')?.classList.remove('hidden');
+        if (heroCta) heroCta.textContent = 'Download for Linux (.AppImage)';
+      }
+
+      // Hero screenshot switcher (Desktop App <-> TheseusShip Review <-> Settings & Extensions)
       const stageImg = document.getElementById('hero-stage-img');
       const stageCaption = document.getElementById('stage-caption');
       const stageTabs = document.querySelectorAll('.stage-tab');
@@ -1951,10 +2118,14 @@ npm run build &amp;&amp; npm start</pre>
             stageImg.src = 'assets/image_1f3febeb.png';
             stageImg.alt = 'Veriq Settings modal with appearance, toolchain, environment variables, and Open VSX extensions';
             if (stageCaption) stageCaption.textContent = 'Veriq Settings · Editor, Toolchain, Secrets & Open VSX';
-          } else {
+          } else if (shot === 'ide') {
             stageImg.src = 'assets/image_7e52706d.png';
             stageImg.alt = 'Veriq IDE workbench reviewing theseusship-(ship-0.1) with Monaco Editor and Problems panel';
             if (stageCaption) stageCaption.textContent = 'Veriq Workbench · Reviewing theseusship-(ship-0.1)';
+          } else {
+            stageImg.src = 'assets/image_134424ce.png';
+            stageImg.alt = 'Veriq Desktop application window showing demo_repo/database.py in the Monaco editor, SQL injection and bare except diagnostics, NVIDIA NIM active model, and Secret Shield findings';
+            if (stageCaption) stageCaption.textContent = 'Veriq Desktop App · Reviewing demo_repo/database.py with NVIDIA NIM & Secret Shield';
           }
         });
       });
@@ -2074,9 +2245,9 @@ npm run build &amp;&amp; npm start</pre>
       // Typed CLI rotation in hero
       const typedEl = document.getElementById('typed-command');
       const commands = [
-        'npm install && npm run dev',
-        'VERIQ_DEFAULT_PROVIDER=ollama npm run dev',
-        'npm run build && npm start'
+        'npm install && npm run desktop:installer',
+        'chmod +x Veriq-0.1.0.AppImage && ./Veriq-0.1.0.AppImage',
+        'npm run dev'
       ];
       if (typedEl && !reducedMotion) {
         let cmdIdx = 0;
