@@ -123,6 +123,22 @@
         </dl>
       </div>
     </div>
+
+    <!-- QR Zoom Modal -->
+    <div class="modal-backdrop" id="qr-modal" role="dialog" aria-modal="true" aria-labelledby="qr-heading" hidden>
+      <div class="modal-panel qr-zoom-panel">
+        <div class="modal-header" style="width:100%;margin-bottom:0;">
+          <h2 id="qr-heading">Scan for Veriq</h2>
+          <button type="button" class="hud-btn" id="btn-close-qr">Close (Esc)</button>
+        </div>
+        <div class="qr-zoom-frame">
+          <img src="../assets/qrcode_5ff670bf.png" alt="Veriq GitHub repository QR code" class="qr-img" />
+        </div>
+        <div style="font-family:var(--font-mono);font-size:0.86rem;color:var(--text-secondary);">
+          github.com/apilbhandarimss/Veriq
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="fx-layer" id="fx" aria-hidden="true"></div>

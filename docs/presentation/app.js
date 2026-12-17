@@ -79,6 +79,7 @@ const state = {
   notesOpen: false,
   overviewOpen: false,
   shortcutsOpen: false,
+  qrOpen: false,
 };
 
 const els = {
@@ -104,6 +105,8 @@ const els = {
   btnShortcuts: document.getElementById("btn-shortcuts"),
   btnCloseShortcuts: document.getElementById("btn-close-shortcuts"),
   shortcutsModal: document.getElementById("shortcuts-modal"),
+  qrModal: document.getElementById("qr-modal"),
+  btnCloseQr: document.getElementById("btn-close-qr"),
   fx: document.getElementById("fx"),
 };
 
@@ -416,28 +419,21 @@ function buildSlideTemplates() {
           </div>
         </div>
 
-        <aside class="qr-card anim" style="--d:3" aria-label="GitHub repository QR placeholder">
-          <div class="qr-placeholder">
-            <svg width="86" height="86" viewBox="0 0 88 88" fill="none" aria-hidden="true">
-              <rect x="4" y="4" width="26" height="26" rx="3" stroke="#f4f1ea" stroke-width="3" />
-              <rect x="11" y="11" width="12" height="12" fill="#a48fff" />
-              <rect x="58" y="4" width="26" height="26" rx="3" stroke="#f4f1ea" stroke-width="3" />
-              <rect x="65" y="11" width="12" height="12" fill="#a48fff" />
-              <rect x="4" y="58" width="26" height="26" rx="3" stroke="#f4f1ea" stroke-width="3" />
-              <rect x="11" y="65" width="12" height="12" fill="#a48fff" />
-              <rect x="38" y="10" width="6" height="6" fill="#716f6a" />
-              <rect x="48" y="20" width="6" height="6" fill="#716f6a" />
-              <rect x="38" y="38" width="12" height="12" rx="2" fill="#f4f1ea" />
-              <rect x="58" y="42" width="8" height="8" fill="#716f6a" />
-              <rect x="74" y="58" width="8" height="8" fill="#a48fff" />
-              <rect x="42" y="66" width="10" height="10" fill="#716f6a" />
-              <rect x="60" y="72" width="12" height="10" fill="#f4f1ea" />
-            </svg>
-            <span>QR Placeholder</span>
-          </div>
+        <aside class="qr-card anim" style="--d:3" aria-label="GitHub repository QR code">
+          <button type="button" class="qr-frame" id="btn-zoom-qr" title="Click to enlarge QR code for scanning">
+            <img
+              src="../assets/qrcode_5ff670bf.png"
+              alt="Scan QR code to open Veriq on GitHub"
+              class="qr-img"
+              onerror="this.onerror=null;this.src='/public/assets/aistudio/qrcode_5ff670bf.png'"
+            />
+          </button>
           <div style="font-family:var(--font-mono);font-size:0.78rem;">github.com/apilbhandarimss/Veriq</div>
-          <button type="button" class="hud-btn" id="btn-copy-repo">Copy Repo Link</button>
-          <div style="font-size:0.78rem;color:var(--text-muted);">Questions welcome</div>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;justify-content:center;">
+            <button type="button" class="hud-btn accent" id="btn-enlarge-qr">Enlarge QR</button>
+            <button type="button" class="hud-btn" id="btn-copy-repo">Copy Link</button>
+          </div>
+          <div style="font-size:0.78rem;color:var(--text-muted);">Scan to open repo · Questions welcome</div>
         </aside>
       </div>
     </section>
@@ -1395,9 +1391,24 @@ function toggleShortcuts(force) {
   state.shortcutsOpen = next;
   if (next) {
     state.overviewOpen = false;
+    state.qrOpen = false;
     els.overviewModal.hidden = true;
+    if (els.qrModal) els.qrModal.hidden = true;
   }
   els.shortcutsModal.hidden = !next;
+}
+
+function toggleQrModal(force) {
+  if (!els.qrModal) return;
+  const next = typeof force === "boolean" ? force : !state.qrOpen;
+  state.qrOpen = next;
+  if (next) {
+    state.overviewOpen = false;
+    state.shortcutsOpen = false;
+    els.overviewModal.hidden = true;
+    els.shortcutsModal.hidden = true;
+  }
+  els.qrModal.hidden = !next;
 }
 
 function toggleNotes(force) {
@@ -1603,6 +1614,11 @@ function init() {
       return;
     }
 
+    if (e.target.closest("#btn-zoom-qr") || e.target.closest("#btn-enlarge-qr")) {
+      toggleQrModal(true);
+      return;
+    }
+
     if (e.target.closest("#btn-copy-repo")) {
       const btn = document.getElementById("btn-copy-repo");
       try {
@@ -1610,7 +1626,7 @@ function init() {
         if (btn) {
           btn.textContent = "Copied URL";
           setTimeout(() => {
-            btn.textContent = "Copy Repo Link";
+            btn.textContent = "Copy Link";
           }, 1800);
         }
       } catch {
@@ -1650,6 +1666,13 @@ function init() {
     if (e.target === els.shortcutsModal) toggleShortcuts(false);
   });
 
+  if (els.btnCloseQr && els.qrModal) {
+    els.btnCloseQr.addEventListener("click", () => toggleQrModal(false));
+    els.qrModal.addEventListener("click", (e) => {
+      if (e.target === els.qrModal) toggleQrModal(false);
+    });
+  }
+
   els.btnNotes.addEventListener("click", () => toggleNotes());
   els.btnCloseNotes.addEventListener("click", () => toggleNotes(false));
 
@@ -1665,13 +1688,14 @@ function init() {
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
 
     if (e.key === "Escape") {
-      if (state.overviewOpen) toggleOverview(false);
+      if (state.qrOpen) toggleQrModal(false);
+      else if (state.overviewOpen) toggleOverview(false);
       else if (state.shortcutsOpen) toggleShortcuts(false);
       else if (state.notesOpen) toggleNotes(false);
       return;
     }
 
-    if (state.overviewOpen || state.shortcutsOpen) return;
+    if (state.overviewOpen || state.shortcutsOpen || state.qrOpen) return;
 
     if (e.key === "ArrowRight" || e.key === "PageDown" || (e.key === " " && tag !== "BUTTON" && tag !== "A")) {
       e.preventDefault();

@@ -358,5 +358,5 @@ export const SPEAKER_NOTES = [
   "Slide 7 ('See It Work'): Click 'Edit / Copy Code' to show it's real editable code, or click 'Scan & Fix Whole Codebase' so judges watch the AI sweep all 4 files, think with Gemini, and fix the memory bug live while crabs squash bugs!",
   "Slide 8: Click any of the 4 rows to highlight practical trade-offs: 4 focused passes + cache, ±25-line patch safety, zero-bloat VSIX themes, and one codebase for browser & Electron.",
   "Slide 9: Separate shipped Beta features from planned engineering next steps clearly.",
-  "Slide 10: Thank the judges, credit Apil Bhandari, Bipan Shrestha, Biraj Bhusal, and Baivav Dhital, point to the GitHub QR placeholder, and open for questions.",
+  "Slide 10: Thank the judges, credit Apil Bhandari, Bipan Shrestha, Biraj Bhusal, and Baivav Dhital, point to the GitHub QR code (click it to enlarge for the back row), and open for questions.",
 ];
