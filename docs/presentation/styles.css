@@ -884,16 +884,16 @@ code, pre, kbd { font-family: var(--font-mono); }
 }
 
 .qr-frame {
-  width: 196px;
-  height: 196px;
+  display: block;
+  width: 188px;
+  height: 188px;
   padding: 12px;
   border-radius: 12px;
   background: #ffffff;
+  color: #111117;
   border: 1px solid rgba(255, 255, 255, 0.9);
-  display: flex;
-  align-items: center;
-  justify-content: center;
   cursor: zoom-in;
+  flex-shrink: 0;
   transition: transform 200ms var(--ease-out);
 }
 
@@ -920,11 +920,13 @@ code, pre, kbd { font-family: var(--font-mono); }
 }
 
 .qr-zoom-frame {
+  display: block;
   width: min(74vw, 340px);
   height: min(74vw, 340px);
   padding: 16px;
   border-radius: 14px;
   background: #ffffff;
+  color: #111117;
 }
 
 /* Bottom HUD */
@@ -1397,11 +1399,15 @@ kbd {
   .see-work-grid,
   .stat-strip,
   .road-cols,
-  .closing-grid,
   .credits-grid { grid-template-columns: 1fr; }
+  .closing-grid { gap: 1.4rem; }
   .shield-divider { display: none; }
   .eng-row { grid-template-columns: 1fr; gap: 0.35rem; }
   .hud-hints, .scrubber { display: none; }
+}
+
+@media (max-width: 680px) {
+  .closing-grid { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {

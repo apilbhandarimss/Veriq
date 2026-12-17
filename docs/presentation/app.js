@@ -15,6 +15,7 @@ import {
   SLIDES_META,
   SPEAKER_NOTES,
 } from "./slides.js";
+import { QR_CODE_DATA_URI } from "./qr-data.js";
 
 const TOTAL_SLIDES = 10;
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -397,19 +398,19 @@ function buildSlideTemplates() {
             <span aria-hidden="true">·</span>
             <span>Agents of Change: Buildathon · DevFest Nepal 2026</span>
           </div>
-          <h2 class="hero-brand anim" style="--d:1; margin-top: 0.4rem;">VERIQ<span>.</span></h2>
-          <p class="subhead anim" style="--d:2; margin-top: 0.6rem;">
+          <h2 class="hero-brand anim" style="--d:1; margin-top: 0.3rem; font-size: clamp(2.5rem, 5.2vw, 4.6rem);">VERIQ<span>.</span></h2>
+          <p class="subhead anim" style="--d:2; margin-top: 0.5rem;">
             Check locally. Spend AI wisely. Keep control.
           </p>
 
-          <div class="anim" style="--d:3; margin-top: 1.4rem;">
+          <div class="anim" style="--d:3; margin-top: 1.15rem;">
             <div class="kicker"><span class="acc">Credits</span></div>
             <div class="credits-grid">
               ${CREDITS.map((name) => `<div class="credit-name">${name}</div>`).join("")}
             </div>
           </div>
 
-          <div class="cta-row anim" style="--d:4; margin-top: 1.5rem;">
+          <div class="cta-row anim" style="--d:4; margin-top: 1.25rem;">
             <a href="https://github.com/apilbhandarimss/Veriq" target="_blank" rel="noopener noreferrer" class="cta-primary">
               <span>GitHub</span>
               <span aria-hidden="true">&nearr;</span>
@@ -422,10 +423,9 @@ function buildSlideTemplates() {
         <aside class="qr-card anim" style="--d:3" aria-label="GitHub repository QR code">
           <button type="button" class="qr-frame" id="btn-zoom-qr" title="Click to enlarge QR code for scanning">
             <img
-              src="../assets/qrcode_5ff670bf.png"
+              src="${QR_CODE_DATA_URI}"
               alt="Scan QR code to open Veriq on GitHub"
               class="qr-img"
-              onerror="this.onerror=null;this.src='/public/assets/aistudio/qrcode_5ff670bf.png'"
             />
           </button>
           <div style="font-family:var(--font-mono);font-size:0.78rem;">github.com/apilbhandarimss/Veriq</div>
@@ -718,7 +718,6 @@ function startWholeCodebaseFix() {
   state.demoTab = "live";
   state.editorPhase = "scanning";
   state.fileStates = { server: "bug", database: "bug", config: "bug", auth: "bug" };
-  releaseSwarm(4);
 
   const order = CODEBASE_FILES.map((f) => f.id);
   const stepMs = 460;
@@ -733,6 +732,9 @@ function startWholeCodebaseFix() {
         state.scanningFileName = CODEBASE_FILES[idx].name;
         renderRepoTree();
         renderDemoViewer();
+        if (idx === 0) {
+          requestAnimationFrame(() => spawnEditorMiddleBugs());
+        }
       }, idx * stepMs)
     );
   });
@@ -768,6 +770,7 @@ function startWholeCodebaseFix() {
           CODEBASE_FILES.forEach((f) => {
             state.customSnippets[f.id] = f.fixedCode;
           });
+          clearEditorMiddleBugs();
           renderRepoTree();
           renderDemoViewer();
         }
@@ -779,6 +782,7 @@ function startWholeCodebaseFix() {
 
 function resetCodebaseDemo() {
   clearCodebaseTimers();
+  clearEditorMiddleBugs();
   state.editorPhase = "bug";
   state.editorTypedLine = "";
   state.fileStates = { server: "bug", database: "bug", config: "bug", auth: "bug" };
@@ -1016,36 +1020,92 @@ function renderOverview() {
   ).join("");
 }
 
-/* Crab Agents Eating Bugs Overlay (Visible & active by default) */
+/* Crab Agents Eating Bugs Overlay (Corners by default; middle only on See It Work) */
 const bugs = [];
 let crabs = [];
 let crabRaf = null;
 
-function spawnBug(x, y) {
-  if (!state.crabsOn || !els.fx || bugs.length >= 9) return;
+function spawnBug(x, y, options = {}) {
+  const { allowMiddle = false, kind = "corner", maxBugs = 7 } = options;
+  if (!state.crabsOn || !els.fx || bugs.length >= maxBugs) return;
   const el = document.createElement("div");
   el.className = "bug";
   el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
   el.innerHTML = BUG_SVG_HTML;
   els.fx.appendChild(el);
-  bugs.push({ el, x, y, claimed: false, gone: false });
+  bugs.push({ el, x, y, allowMiddle, kind, claimed: false, gone: false });
 }
 
-function releaseSwarm(count = 5) {
-  if (!state.crabsOn) toggleCrabs(true);
+function getCornerSpot() {
   const w = Math.max(360, window.innerWidth);
   const h = Math.max(320, window.innerHeight);
+  const corners = [
+    { x: w * (0.045 + Math.random() * 0.065), y: 88 + Math.random() * 44 }, // top-left
+    { x: w * (0.89 + Math.random() * 0.065), y: 88 + Math.random() * 44 }, // top-right
+    { x: w * (0.045 + Math.random() * 0.075), y: h - 134 + Math.random() * 40 }, // bottom-left
+    { x: w * (0.88 + Math.random() * 0.075), y: h - 134 + Math.random() * 40 }, // bottom-right
+  ];
+  return corners[Math.floor(Math.random() * corners.length)];
+}
+
+function spawnEditorMiddleBugs() {
+  if (!state.crabsOn) toggleCrabs(true);
+  clearEditorMiddleBugs();
+  const viewer = document.getElementById("demo-viewer");
+  const rect = viewer ? viewer.getBoundingClientRect() : null;
+  if (rect && rect.width > 120 && rect.height > 120) {
+    const spots = [
+      { x: rect.left + rect.width * 0.34, y: rect.top + rect.height * 0.44 },
+      { x: rect.left + rect.width * 0.56, y: rect.top + rect.height * 0.54 },
+      { x: rect.left + rect.width * 0.72, y: rect.top + rect.height * 0.46 },
+    ];
+    spots.forEach((pt) => spawnBug(pt.x, pt.y, { allowMiddle: true, kind: "editor", maxBugs: 10 }));
+    return;
+  }
+  const w = Math.max(360, window.innerWidth);
+  const h = Math.max(320, window.innerHeight);
+  for (let i = 0; i < 3; i++) {
+    spawnBug(w * (0.45 + i * 0.1), h * (0.44 + (i % 2) * 0.08), {
+      allowMiddle: true,
+      kind: "editor",
+      maxBugs: 10,
+    });
+  }
+}
+
+function clearEditorMiddleBugs() {
+  for (let i = bugs.length - 1; i >= 0; i--) {
+    const b = bugs[i];
+    if (b.kind === "editor" && !b.gone) {
+      b.gone = true;
+      b.el.classList.add("squashed");
+      setTimeout(() => {
+        b.el.remove();
+        const pos = bugs.indexOf(b);
+        if (pos !== -1) bugs.splice(pos, 1);
+      }, 360);
+    }
+  }
+}
+
+function releaseSwarm(count = 3) {
+  if (!state.crabsOn) toggleCrabs(true);
+  if (state.index === 6) {
+    spawnEditorMiddleBugs();
+    return;
+  }
   for (let i = 0; i < count; i++) {
-    spawnBug(w * (0.15 + Math.random() * 0.7), h * (0.2 + Math.random() * 0.54));
+    const spot = getCornerSpot();
+    spawnBug(spot.x, spot.y, { allowMiddle: false, kind: "corner" });
   }
 }
 
 function setupCrabs() {
   if (!els.fx) return () => {};
   const roles = [
-    { name: "reviewer", color: "#ff6a3d", home: 0.25 },
-    { name: "evaluator", color: "#5eead4", home: 0.5 },
-    { name: "fixer", color: "#a48fff", home: 0.75 },
+    { name: "reviewer", color: "#ff6a3d", side: "left", homeX: 0.055, homeY: "bottom" },
+    { name: "evaluator", color: "#5eead4", side: "right", homeX: 0.945, homeY: "top" },
+    { name: "fixer", color: "#a48fff", side: "right", homeX: 0.945, homeY: "bottom" },
   ];
 
   const startW = Math.max(360, window.innerWidth);
@@ -1060,24 +1120,34 @@ function setupCrabs() {
     return {
       el,
       svg: el.querySelector(".crab-svg"),
-      x: startW * r.home,
-      y: startH - 96,
-      home: r.home,
+      x: startW * r.homeX,
+      y: r.homeY === "top" ? 96 : startH - 94,
+      side: r.side,
+      homeX: r.homeX,
+      homeY: r.homeY,
       target: null,
       chompTicks: 0,
     };
   });
 
-  // Immediately drop 3 bugs on startup so crabs are scuttling & fixing right away!
-  releaseSwarm(3);
+  // Start quietly with just 1 corner bug
+  const firstSpot = getCornerSpot();
+  spawnBug(firstSpot.x, firstSpot.y, { allowMiddle: false, kind: "corner" });
 
+  // Low-frequency ambient corner bug spawn (every 12s, max 1 bug at a time)
   setInterval(() => {
-    if (state.crabsOn && bugs.length < 3 && !document.hidden) {
-      const w = Math.max(360, window.innerWidth);
-      const h = Math.max(320, window.innerHeight);
-      spawnBug(w * (0.14 + Math.random() * 0.72), h * (0.18 + Math.random() * 0.56));
+    if (
+      state.crabsOn &&
+      bugs.length === 0 &&
+      !document.hidden &&
+      !state.overviewOpen &&
+      !state.shortcutsOpen &&
+      !state.qrOpen
+    ) {
+      const spot = getCornerSpot();
+      spawnBug(spot.x, spot.y, { allowMiddle: false, kind: "corner" });
     }
-  }, 3000);
+  }, 12000);
 
   function tick(now) {
     if (!state.crabsOn) {
@@ -1087,23 +1157,37 @@ function setupCrabs() {
 
     const w = Math.max(360, window.innerWidth);
     const h = Math.max(320, window.innerHeight);
-    const patrolY = h - 94;
 
     crabs.forEach((c, idx) => {
       if (!c.target || c.target.gone) {
-        c.target = bugs.find((b) => !b.claimed && !b.gone) || null;
+        c.target = null;
+        let bestDist = Infinity;
+        for (const b of bugs) {
+          if (b.claimed || b.gone) continue;
+          // Keep crabs in their corner/edge zones unless it's an editor fix or explicit click
+          if (!b.allowMiddle) {
+            const onLeft = b.x < w * 0.5;
+            if ((c.side === "left" && !onLeft) || (c.side === "right" && onLeft)) continue;
+          }
+          const d = Math.hypot(b.x - c.x, b.y - c.y);
+          if (d < bestDist) {
+            bestDist = d;
+            c.target = b;
+          }
+        }
         if (c.target) c.target.claimed = true;
       }
 
-      const idleX = w * c.home + Math.sin(now / 1100 + idx * 2.1) * 36;
+      const baseHomeY = c.homeY === "top" ? 96 : h - 94;
+      const idleX = w * c.homeX + Math.sin(now / 1400 + idx * 2.1) * 14;
       const tx = c.target ? c.target.x : idleX;
-      const ty = c.target ? c.target.y + 16 : patrolY;
+      const ty = c.target ? c.target.y + 16 : baseHomeY;
       const dx = tx - c.x;
       const dy = ty - c.y;
       const dist = Math.hypot(dx, dy);
 
       if (dist > 6) {
-        const speed = c.target ? 3.8 : 1.5;
+        const speed = c.target ? (c.target.allowMiddle ? 4.4 : 3.2) : 1.3;
         c.x += (dx / dist) * Math.min(speed, dist);
         c.y += (dy / dist) * Math.min(speed, dist);
         c.el.classList.add("walk");
@@ -1114,7 +1198,7 @@ function setupCrabs() {
         if (c.target) {
           c.el.classList.add("snip");
           c.chompTicks++;
-          if (c.chompTicks > 28) {
+          if (c.chompTicks > 26) {
             const eaten = c.target;
             eaten.gone = true;
             eaten.el.classList.add("squashed");
@@ -1371,6 +1455,9 @@ function syncDeckUi() {
 function goToSlide(nextIndex) {
   const clamped = Math.max(0, Math.min(TOTAL_SLIDES - 1, nextIndex));
   if (clamped === state.index) return;
+  if (state.index === 6 && clamped !== 6) {
+    clearEditorMiddleBugs();
+  }
   state.index = clamped;
   syncDeckUi();
 }
@@ -1445,6 +1532,8 @@ function parseInitialHash() {
 
 function init() {
   parseInitialHash();
+  const qrModalImg = document.getElementById("qr-modal-img");
+  if (qrModalImg) qrModalImg.src = QR_CODE_DATA_URI;
   els.viewport.innerHTML = buildSlideTemplates().join("");
   renderScrubber();
   renderProblemSection();
@@ -1610,7 +1699,7 @@ function init() {
       if (act === "start-deck") goToSlide(1);
       if (act === "jump-see-work") goToSlide(6);
       if (act === "restart-deck") goToSlide(0);
-      if (act === "swarm") releaseSwarm(5);
+      if (act === "swarm") releaseSwarm(3);
       return;
     }
 
@@ -1637,7 +1726,7 @@ function init() {
 
     // Click empty space on any slide to drop a bug right there for the crabs!
     if (!e.target.closest("button, a, textarea, .surface, .packet-monitor, .arch-diagram, .arch-detail, .demo-viewer, .repo-tree, .qr-card")) {
-      spawnBug(e.clientX, e.clientY);
+      spawnBug(e.clientX, e.clientY, { allowMiddle: true, kind: "manual" });
     }
   });
 
