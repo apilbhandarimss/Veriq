@@ -18,6 +18,7 @@ import {
 } from "./slides.js";
 import { QR_CODE_DATA_URI } from "./qr-data.js";
 import { exportPresentationPptx } from "./pptx-export.js";
+import { exportPresentationPdf } from "./pdf-export.js";
 
 const TOTAL_SLIDES = 11;
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -89,6 +90,7 @@ const state = {
   overviewOpen: false,
   shortcutsOpen: false,
   qrOpen: false,
+  hasServerExport: false,
 };
 
 const els = {
@@ -449,6 +451,7 @@ function buildSlideTemplates() {
               <span>GitHub</span>
               <span aria-hidden="true">&nearr;</span>
             </a>
+            <button type="button" class="cta-ghost" data-action="download-pdf">Download PDF (36 Pages)</button>
             <button type="button" class="cta-ghost" data-action="download-pptx">Download PPTX (36 Slides)</button>
             <button type="button" class="cta-ghost" data-action="restart-deck">Restart</button>
             <a href="../" class="cta-ghost">Project Site</a>
@@ -1688,27 +1691,50 @@ function syncFullscreenLabel() {
   els.fullscreenLabel.textContent = document.fullscreenElement ? "Exit Fullscreen" : "Fullscreen";
 }
 
-let exportingPptx = false;
-async function triggerPptxDownload(btn) {
-  if (exportingPptx) return;
-  exportingPptx = true;
+let exportingDeck = false;
+function triggerDeckDownload(kind, btn) {
+  if (exportingDeck) return;
   const labelEl = btn?.querySelector("span") || btn;
   const original = labelEl ? labelEl.textContent : "";
-  if (btn) btn.disabled = true;
-  if (labelEl) labelEl.textContent = "Building PPTX...";
-  try {
-    const count = await exportPresentationPptx();
-    if (labelEl) labelEl.textContent = `Saved (${count} slides)`;
-  } catch (err) {
-    if (labelEl) labelEl.textContent = "Export Failed";
-    console.error(err);
-  } finally {
-    setTimeout(() => {
-      if (labelEl && original) labelEl.textContent = original;
-      if (btn) btn.disabled = false;
-      exportingPptx = false;
-    }, 2200);
+
+  // Synchronous native attachment download preserves user gesture inside iframes
+  if (state.hasServerExport) {
+    const ext = kind === "pdf" ? "pdf" : "pptx";
+    const link = document.createElement("a");
+    link.href = `/api/presentation/${ext}`;
+    link.download = `Veriq-Presentation-Expanded.${ext}`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    if (labelEl) {
+      labelEl.textContent = `Downloading ${ext.toUpperCase()}...`;
+      setTimeout(() => {
+        labelEl.textContent = original;
+      }, 2200);
+    }
+    return;
   }
+
+  // Static GitHub Pages fallback (client-side Blob generation)
+  exportingDeck = true;
+  if (btn) btn.disabled = true;
+  if (labelEl) labelEl.textContent = `Building ${kind.toUpperCase()}...`;
+  const run = kind === "pdf" ? exportPresentationPdf() : exportPresentationPptx();
+  run
+    .then((count) => {
+      if (labelEl) labelEl.textContent = `Saved (${count} pages)`;
+    })
+    .catch((err) => {
+      if (labelEl) labelEl.textContent = "Export Failed";
+      console.error(err);
+    })
+    .finally(() => {
+      setTimeout(() => {
+        if (labelEl && original) labelEl.textContent = original;
+        if (btn) btn.disabled = false;
+        exportingDeck = false;
+      }, 2200);
+    });
 }
 
 function parseInitialHash() {
@@ -1721,6 +1747,11 @@ function parseInitialHash() {
 
 function init() {
   parseInitialHash();
+  fetch("/api/presentation/pdf", { method: "HEAD" })
+    .then((r) => {
+      if (r.ok) state.hasServerExport = true;
+    })
+    .catch(() => {});
   const qrModalImg = document.getElementById("qr-modal-img");
   if (qrModalImg) qrModalImg.src = QR_CODE_DATA_URI;
   els.viewport.innerHTML = buildSlideTemplates().join("");
@@ -1924,7 +1955,8 @@ function init() {
       if (act === "jump-see-work") goToSlide(6);
       if (act === "restart-deck") goToSlide(0);
       if (act === "swarm") releaseSwarm(3);
-      if (act === "download-pptx") triggerPptxDownload(actionBtn);
+      if (act === "download-pdf") triggerDeckDownload("pdf", actionBtn);
+      if (act === "download-pptx") triggerDeckDownload("pptx", actionBtn);
       return;
     }
 
@@ -1994,9 +2026,14 @@ function init() {
     els.btnCrabs.addEventListener("click", () => toggleCrabs());
   }
 
+  const btnDownloadPdf = document.getElementById("btn-download-pdf");
+  if (btnDownloadPdf) {
+    btnDownloadPdf.addEventListener("click", () => triggerDeckDownload("pdf", btnDownloadPdf));
+  }
+
   const btnDownloadPptx = document.getElementById("btn-download-pptx");
   if (btnDownloadPptx) {
-    btnDownloadPptx.addEventListener("click", () => triggerPptxDownload(btnDownloadPptx));
+    btnDownloadPptx.addEventListener("click", () => triggerDeckDownload("pptx", btnDownloadPptx));
   }
 
   els.btnFullscreen.addEventListener("click", toggleFullscreen);

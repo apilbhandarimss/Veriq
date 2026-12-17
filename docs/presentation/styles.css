@@ -1493,3 +1493,28 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+@media print {
+  @page { size: landscape; margin: 0; }
+  html, body, .deck-shell, .stage, .slides-viewport {
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
+    background: #08080b !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .topbar, .bottom-hud, .progress-track, .fx-layer, .notes-drawer, .modal-backdrop {
+    display: none !important;
+  }
+  .slide {
+    position: relative !important;
+    opacity: 1 !important;
+    transform: none !important;
+    pointer-events: auto !important;
+    width: 100% !important;
+    min-height: 100vh !important;
+    page-break-after: always;
+    break-after: page;
+  }
+}

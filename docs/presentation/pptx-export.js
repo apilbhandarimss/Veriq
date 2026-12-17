@@ -134,13 +134,13 @@ function addCard(pptx, s, { x, y, w, h, fill = PAL.surface, border = PAL.border 
   });
 }
 
-export async function exportPresentationPptx() {
-  const PptxGenJS = window.PptxGenJS;
-  if (!PptxGenJS) {
+export async function buildPresentationPptx({ PptxGenJS, loadImage = loadImageAsDataUri } = {}) {
+  const Ctor = PptxGenJS || window.PptxGenJS;
+  if (!Ctor) {
     throw new Error("PPTX generator library is not loaded.");
   }
 
-  const pptx = new PptxGenJS();
+  const pptx = new Ctor();
   pptx.layout = "LAYOUT_WIDE"; // 13.333 x 7.5 inches
   pptx.author = "Team Veriq";
   pptx.company = "Veriq";
@@ -152,7 +152,7 @@ export async function exportPresentationPptx() {
   let num = 0;
 
   // Load real app screenshots ahead of time
-  const shotDataList = await Promise.all(DEMO_SHOTS.map((sh) => loadImageAsDataUri(sh.src)));
+  const shotDataList = await Promise.all(DEMO_SHOTS.map((sh) => loadImage(sh.src)));
 
   // 1. TITLE SLIDE (No author names — credits at the end)
   {
@@ -976,6 +976,11 @@ export async function exportPresentationPptx() {
     s.addNotes(SPEAKER_NOTES[10]);
   }
 
+  return { pptx, count: TOTAL };
+}
+
+export async function exportPresentationPptx() {
+  const { pptx, count } = await buildPresentationPptx();
   const blob = await pptx.write({ outputType: "blob" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -985,5 +990,5 @@ export async function exportPresentationPptx() {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
-  return TOTAL;
+  return count;
 }

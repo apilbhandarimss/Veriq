@@ -39,6 +39,12 @@
           </svg>
           <span>Overview</span>
         </button>
+        <button type="button" class="hud-btn" id="btn-download-pdf" aria-label="Download expanded PDF (36 pages)" title="Download expanded 36-page PDF">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 2.5V10.5M8 10.5L4.75 7.25M8 10.5L11.25 7.25M2.5 13.5H13.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>Download PDF</span>
+        </button>
         <button type="button" class="hud-btn" id="btn-download-pptx" aria-label="Download expanded PowerPoint (.pptx)" title="Download expanded 36-slide PowerPoint (.pptx)">
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M8 2.5V10.5M8 10.5L4.75 7.25M8 10.5L11.25 7.25M2.5 13.5H13.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
@@ -150,6 +156,7 @@
   <div class="fx-layer" id="fx" aria-hidden="true"></div>
 
   <script src="./vendor/pptxgen.bundle.js"></script>
+  <script src="./vendor/jspdf.umd.min.js"></script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>

@@ -2,6 +2,7 @@ import "dotenv/config";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import zlib from "node:zlib";
 import express, { Request, Response } from "express";
 import { CacheManager } from "./core/cache.js";
@@ -166,6 +167,63 @@ app.get("/veriq.css", (_req: Request, res: Response) => {
 app.use("/docs", express.static(path.join(WORKSPACE_ROOT, "docs")));
 app.use("/presentation", express.static(path.join(WORKSPACE_ROOT, "docs", "presentation")));
 app.use("/assets", express.static(path.join(WORKSPACE_ROOT, "docs", "assets")));
+
+const loadDiskAssetDataUri = async (assetSrc: string): Promise<string | null> => {
+  try {
+    const fileName = path.basename(assetSrc.split("?")[0]);
+    const filePath = path.join(WORKSPACE_ROOT, "docs", "assets", fileName);
+    if (!fs.existsSync(filePath)) return null;
+    const buf = await fs.promises.readFile(filePath);
+    return `data:image/png;base64,${buf.toString("base64")}`;
+  } catch {
+    return null;
+  }
+};
+
+app.head("/api/presentation/pptx", (_req: Request, res: Response) => {
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+  res.status(200).end();
+});
+
+app.get("/api/presentation/pptx", async (_req: Request, res: Response) => {
+  try {
+    const pptxPkg: any = await import("pptxgenjs");
+    const PptxGenJS = pptxPkg.default || pptxPkg;
+    const modUrl = pathToFileURL(path.join(WORKSPACE_ROOT, "docs", "presentation", "pptx-export.js")).href;
+    const { buildPresentationPptx } = await import(modUrl);
+    const { pptx } = await buildPresentationPptx({ PptxGenJS, loadImage: loadDiskAssetDataUri });
+    const out = (await pptx.write({ outputType: "nodebuffer" })) as Buffer;
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+    res.setHeader("Content-Disposition", 'attachment; filename="Veriq-Presentation-Expanded.pptx"');
+    res.setHeader("Cache-Control", "no-store");
+    res.send(Buffer.isBuffer(out) ? out : Buffer.from(out));
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to generate PPTX" });
+  }
+});
+
+app.head("/api/presentation/pdf", (_req: Request, res: Response) => {
+  res.setHeader("Content-Type", "application/pdf");
+  res.status(200).end();
+});
+
+app.get("/api/presentation/pdf", async (req: Request, res: Response) => {
+  try {
+    const pdfPkg: any = await import("jspdf");
+    const jsPDF = pdfPkg.jsPDF || pdfPkg.default;
+    const modUrl = pathToFileURL(path.join(WORKSPACE_ROOT, "docs", "presentation", "pdf-export.js")).href;
+    const { buildPresentationPdf } = await import(modUrl);
+    const { doc } = await buildPresentationPdf({ jsPDF, loadImage: loadDiskAssetDataUri });
+    const out = Buffer.from(doc.output("arraybuffer"));
+    const disp = req.query.inline === "1" ? "inline" : "attachment";
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `${disp}; filename="Veriq-Presentation-Expanded.pdf"`);
+    res.setHeader("Cache-Control", "no-store");
+    res.send(out);
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : "Failed to generate PDF" });
+  }
+});
 
 // PWA Web App Manifest, Service Worker & Icons
 app.get("/manifest.webmanifest", (_req: Request, res: Response) => {
