@@ -162,16 +162,25 @@ This is an example of Veriq's AI-assisted review workflow producing concrete fin
 
 ---
 
-## GitHub Pages Site (`/docs`)
+## GitHub Pages Site & Keynote Presentation (`/docs`)
 
-The scroll-based project showcase lives in [`docs/index.html`](docs/index.html), with interactive examples and screenshots in `docs/assets/`.
+The static GitHub Pages site lives in [`/docs`](docs/):
 
-To publish it with GitHub Pages:
+- **Showcase Website:** [`docs/index.html`](docs/index.html) (screenshots and interactive demos in `docs/assets/`)
+- **Interactive Keynote Presentation (10-Slide Deck):** [`docs/presentation/index.html`](docs/presentation/index.html) — built with zero build-step dependencies and relative asset paths (`../assets/...`) for GitHub Pages subpath compatibility. Supports keyboard (`←`/`→`, `Space`, `G`/`O` overview, `F` fullscreen, `N` presenter notes, `1`–`0` slide jump, `?` shortcuts) and touch swipe navigation.
+
+### Previewing Locally
+
+- Via the Veriq local server: run `npm run dev` and open **http://localhost:3000/docs/** or **http://localhost:3000/docs/presentation/**.
+- As a pure static site (no Node server needed): run `npx serve docs` and open `/presentation/`.
+
+### Deploying to GitHub Pages
 
 1. Push this repository to GitHub.
 2. Open **Settings → Pages**.
 3. Under **Build and deployment**, select **Deploy from a branch**.
 4. Choose your default branch (`main`), set the folder to **`/docs`**, and click **Save**.
+5. Access the showcase at `https://<username>.github.io/<repo>/` and the presentation directly at `https://<username>.github.io/<repo>/presentation/`.
 
 ---
 

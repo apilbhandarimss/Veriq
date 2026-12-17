@@ -162,6 +162,11 @@ app.get("/veriq.css", (_req: Request, res: Response) => {
   res.sendFile(path.join(WORKSPACE_ROOT, "public", "veriq.css"));
 });
 
+// Serve static GitHub Pages showcase & keynote presentation locally
+app.use("/docs", express.static(path.join(WORKSPACE_ROOT, "docs")));
+app.use("/presentation", express.static(path.join(WORKSPACE_ROOT, "docs", "presentation")));
+app.use("/assets", express.static(path.join(WORKSPACE_ROOT, "docs", "assets")));
+
 // PWA Web App Manifest, Service Worker & Icons
 app.get("/manifest.webmanifest", (_req: Request, res: Response) => {
   res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");

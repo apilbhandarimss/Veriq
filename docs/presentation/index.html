@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Veriq — Agents of Change Buildathon Presentation</title>
+  <meta name="description" content="Interactive keynote presentation for Veriq, Top 5 Finalist at Agents of Change: Buildathon — DevFest Nepal 2026." />
+  <meta property="og:title" content="Veriq — Keynote Presentation" />
+  <meta property="og:description" content="Compiler-first code editor and multi-provider AI review workbench built around developer control." />
+  <meta property="og:type" content="website" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,700;1,9..40,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="deck-shell" id="deck-shell">
+    <div class="progress-track" aria-hidden="true">
+      <div class="progress-fill" id="progress-fill"></div>
+    </div>
+
+    <header class="topbar" role="banner">
+      <div class="topbar-brand">
+        <a href="../" class="wordmark" title="Back to Veriq showcase website">veriq<span class="wordmark-dot">.</span></a>
+      </div>
+
+      <div class="topbar-center" id="topbar-title" aria-live="polite">
+        <span class="topbar-section" id="slide-kicker">Title</span>
+      </div>
+
+      <div class="topbar-actions">
+        <span class="slide-counter" id="slide-counter" aria-label="Slide progress">01 / 10</span>
+        <button type="button" class="hud-btn" id="btn-overview" aria-label="Open slide overview (G)" title="Slide overview (G)">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect x="1.5" y="1.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.4" />
+            <rect x="9.5" y="1.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.4" />
+            <rect x="1.5" y="9.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.4" />
+            <rect x="9.5" y="9.5" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.4" />
+          </svg>
+          <span>Overview</span>
+        </button>
+        <button type="button" class="hud-btn" id="btn-fullscreen" aria-label="Toggle fullscreen (F)" title="Toggle fullscreen (F)">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2 5.5V2.5C2 2.22 2.22 2 2.5 2H5.5M10.5 2H13.5C13.78 2 14 2.22 14 2.5V5.5M14 10.5V13.5C14 13.78 13.78 14 13.5 14H10.5M5.5 14H2.5C2.22 14 2 13.78 2 13.5V10.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+          </svg>
+          <span id="fullscreen-label">Fullscreen</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="stage" id="stage" aria-roledescription="carousel" aria-label="Veriq Keynote Slides">
+      <div class="slides-viewport" id="slides-viewport"></div>
+    </main>
+
+    <footer class="bottom-hud" role="navigation" aria-label="Slide navigation">
+      <div class="hud-hints">
+        <button type="button" class="hud-link" id="btn-notes" title="Toggle presenter notes (N)">Presenter notes (N)</button>
+        <span class="sep" aria-hidden="true">·</span>
+        <button type="button" class="hud-link" id="btn-shortcuts" title="Keyboard shortcuts (?)">Shortcuts (?)</button>
+      </div>
+
+      <div class="scrubber" id="scrubber" role="tablist" aria-label="Jump to slide"></div>
+
+      <div class="nav-arrows">
+        <button type="button" class="nav-btn" id="btn-prev" aria-label="Previous slide (Left Arrow)">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M10 3.5L5.5 8L10 12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span>Prev</span>
+        </button>
+        <button type="button" class="nav-btn primary" id="btn-next" aria-label="Next slide (Right Arrow or Space)">
+          <span>Next</span>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M6 3.5L10.5 8L6 12.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+      </div>
+    </footer>
+
+    <!-- Presenter Notes Drawer -->
+    <aside class="notes-drawer" id="notes-drawer" aria-hidden="true">
+      <div class="notes-header">
+        <span class="notes-title">Presenter Notes · <strong id="notes-slide-num">01 / 10</strong></span>
+        <button type="button" class="hud-link" id="btn-close-notes">Close</button>
+      </div>
+      <p class="notes-body" id="notes-body"></p>
+    </aside>
+
+    <!-- Slide Overview Modal -->
+    <div class="modal-backdrop" id="overview-modal" role="dialog" aria-modal="true" aria-labelledby="overview-heading" hidden>
+      <div class="modal-panel overview-panel">
+        <div class="modal-header">
+          <div>
+            <h2 id="overview-heading">Slide Overview</h2>
+            <p class="modal-sub">Select any slide or press keys 1–0 to jump directly</p>
+          </div>
+          <button type="button" class="hud-btn" id="btn-close-overview">Close (Esc)</button>
+        </div>
+        <div class="overview-grid" id="overview-grid"></div>
+      </div>
+    </div>
+
+    <!-- Shortcuts Modal -->
+    <div class="modal-backdrop" id="shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-heading" hidden>
+      <div class="modal-panel shortcuts-panel">
+        <div class="modal-header">
+          <h2 id="shortcuts-heading">Keyboard &amp; Touch Controls</h2>
+          <button type="button" class="hud-btn" id="btn-close-shortcuts">Close (Esc)</button>
+        </div>
+        <dl class="shortcuts-list">
+          <div><dt><kbd>→</kbd> <kbd>Space</kbd> <kbd>PageDown</kbd></dt><dd>Advance to next slide</dd></div>
+          <div><dt><kbd>←</kbd> <kbd>PageUp</kbd></dt><dd>Return to previous slide</dd></div>
+          <div><dt><kbd>G</kbd> or <kbd>O</kbd></dt><dd>Toggle slide overview grid</dd></div>
+          <div><dt><kbd>F</kbd></dt><dd>Toggle fullscreen presentation mode</dd></div>
+          <div><dt><kbd>N</kbd></dt><dd>Toggle live presenter talking notes</dd></div>
+          <div><dt><kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd></dt><dd>Jump directly to slides 1–10</dd></div>
+          <div><dt><kbd>Home</kbd> / <kbd>End</kbd></dt><dd>Jump to title or closing slide</dd></div>
+          <div><dt>Swipe Left / Right</dt><dd>Navigate slides on touchscreens</dd></div>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
