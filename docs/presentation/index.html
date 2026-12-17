@@ -39,18 +39,18 @@
           </svg>
           <span>Overview</span>
         </button>
-        <button type="button" class="hud-btn" id="btn-download-pdf" aria-label="Download expanded PDF (36 pages)" title="Download expanded 36-page PDF">
+        <a class="hud-btn" id="btn-download-pdf" href="./Veriq-Presentation-Expanded.pdf" download="Veriq-Presentation-Expanded.pdf" aria-label="Download expanded PDF (36 pages)" title="Download expanded 36-page PDF">
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M8 2.5V10.5M8 10.5L4.75 7.25M8 10.5L11.25 7.25M2.5 13.5H13.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
           <span>Download PDF</span>
-        </button>
-        <button type="button" class="hud-btn" id="btn-download-pptx" aria-label="Download expanded PowerPoint (.pptx)" title="Download expanded 36-slide PowerPoint (.pptx)">
+        </a>
+        <a class="hud-btn" id="btn-download-pptx" href="./Veriq-Presentation-Expanded.pptx" download="Veriq-Presentation-Expanded.pptx" aria-label="Download expanded PowerPoint (.pptx)" title="Download expanded 36-slide PowerPoint (.pptx)">
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M8 2.5V10.5M8 10.5L4.75 7.25M8 10.5L11.25 7.25M2.5 13.5H13.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
           <span>Download PPTX</span>
-        </button>
+        </a>
         <button type="button" class="hud-btn" id="btn-fullscreen" aria-label="Toggle fullscreen (F)" title="Toggle fullscreen (F)">
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M2 5.5V2.5C2 2.22 2.22 2 2.5 2H5.5M10.5 2H13.5C13.78 2 14 2.22 14 2.5V5.5M14 10.5V13.5C14 13.78 13.78 14 13.5 14H10.5M5.5 14H2.5C2.22 14 2 13.78 2 13.5V10.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
@@ -155,8 +155,6 @@
 
   <div class="fx-layer" id="fx" aria-hidden="true"></div>
 
-  <script src="./vendor/pptxgen.bundle.js"></script>
-  <script src="./vendor/jspdf.umd.min.js"></script>
   <script type="module" src="./app.js"></script>
 </body>
 </html>
