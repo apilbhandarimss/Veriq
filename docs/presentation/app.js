@@ -30,12 +30,16 @@ const state = {
   provider: "gemini",
   privacyMode: "offline",
   privacyProbe: "disk",
-  demoTab: "preview",
+  demoTab: "sandbox", // Default to Live Fix Demo on Slide 7
   demoShotId: "py",
-  demoFixState: "bug",
+  editorPhase: "bug", // "bug" | "thinking" | "fixing" | "fixed"
+  editorTypedLine: "",
+  editorFixLabel: "Gemini",
   checkedSteps: new Set(),
   decisionId: "multipass",
   roadmapFilter: "all",
+  crabsOn: !REDUCED_MOTION,
+  bugsSquashed: 0,
   notesOpen: false,
   overviewOpen: false,
   shortcutsOpen: false,
@@ -56,6 +60,7 @@ const els = {
   btnFullscreen: document.getElementById("btn-fullscreen"),
   fullscreenLabel: document.getElementById("fullscreen-label"),
   btnNotes: document.getElementById("btn-notes"),
+  btnCrabs: document.getElementById("btn-crabs"),
   btnCloseNotes: document.getElementById("btn-close-notes"),
   notesDrawer: document.getElementById("notes-drawer"),
   notesSlideNum: document.getElementById("notes-slide-num"),
@@ -63,6 +68,7 @@ const els = {
   btnShortcuts: document.getElementById("btn-shortcuts"),
   btnCloseShortcuts: document.getElementById("btn-close-shortcuts"),
   shortcutsModal: document.getElementById("shortcuts-modal"),
+  fx: document.getElementById("fx"),
 };
 
 function pad2(n) {
@@ -96,8 +102,12 @@ function buildSlideTemplates() {
             <span aria-hidden="true">&rarr;</span>
           </button>
           <button type="button" class="cta-ghost" data-action="jump-arch">How It Works</button>
-          <a href="../" class="cta-ghost">Project Site</a>
+          <button type="button" class="cta-ghost" data-action="swarm">Release Crabs</button>
         </div>
+
+        <p class="anim" style="--d:4;font-family:var(--font-mono);font-size:0.78rem;color:var(--text-muted);margin-top:0.25rem;">
+          Tip: click anywhere empty to drop a bug for the crab agents to eat.
+        </p>
       </div>
     </section>
     `,
@@ -143,7 +153,7 @@ function buildSlideTemplates() {
     </section>
     `,
 
-    // Slide 4: How It Works (Simple Interactive Map)
+    // Slide 4: How It Works
     `
     <section class="slide" data-slide="3" aria-label="Slide 4: How It Works">
       <div class="slide-inner">
@@ -203,7 +213,7 @@ function buildSlideTemplates() {
     </section>
     `,
 
-    // Slide 5: AI Integration (Plain-English Model Switcher)
+    // Slide 5: AI Integration
     `
     <section class="slide" data-slide="4" aria-label="Slide 5: AI Choice">
       <div class="slide-inner">
@@ -252,7 +262,7 @@ function buildSlideTemplates() {
     </section>
     `,
 
-    // Slide 7: Live Demo
+    // Slide 7: Live Demo (Animated Code Editor Fixing Memory Bug + Crabs)
     `
     <section class="slide" data-slide="6" aria-label="Slide 7: Live Demo">
       <div class="slide-inner">
@@ -262,13 +272,16 @@ function buildSlideTemplates() {
             <span aria-hidden="true">·</span>
             <span>Live Demo</span>
           </div>
-          <div class="seg-group" role="tablist" aria-label="Demo view">
-            <button type="button" class="seg-btn" data-demo-tab="preview" role="tab">Screenshots</button>
-            <button type="button" class="seg-btn" data-demo-tab="sandbox" role="tab">Before &amp; After Fix</button>
+          <div style="display:flex;gap:0.65rem;align-items:center;flex-wrap:wrap;">
+            <div class="seg-group" role="tablist" aria-label="Demo view">
+              <button type="button" class="seg-btn" data-demo-tab="sandbox" role="tab">Live Fix Demo</button>
+              <button type="button" class="seg-btn" data-demo-tab="preview" role="tab">Real Screenshots</button>
+            </div>
+            <button type="button" class="hud-btn" data-action="swarm">Release Crabs</button>
           </div>
         </div>
 
-        <h2 class="headline anim" style="--d:1">See it in action.</h2>
+        <h2 class="headline anim" style="--d:1">Watch Gemini fix a memory bug.</h2>
 
         <div class="demo-stage anim" style="--d:2">
           <div class="demo-checks" id="demo-checklist"></div>
@@ -622,6 +635,52 @@ function renderDemoChecklist() {
   }).join("");
 }
 
+let editorAnimTimers = [];
+function clearEditorTimers() {
+  editorAnimTimers.forEach((t) => clearTimeout(t));
+  editorAnimTimers = [];
+}
+
+function startEditorFixAnimation(label = "Gemini") {
+  clearEditorTimers();
+  state.demoTab = "sandbox";
+  state.editorFixLabel = label;
+
+  const targetLine = "  free(buf); // Fixed! Memory freed before returning";
+  if (REDUCED_MOTION) {
+    state.editorPhase = "fixed";
+    state.editorTypedLine = targetLine;
+    renderDemoViewer();
+    return;
+  }
+
+  // Step 1: Thinking
+  state.editorPhase = "thinking";
+  state.editorTypedLine = "";
+  renderDemoViewer();
+
+  // Step 2: Typing out memory fix
+  const t1 = setTimeout(() => {
+    state.editorPhase = "fixing";
+    let idx = 0;
+    const typeNext = () => {
+      if (idx <= targetLine.length) {
+        state.editorTypedLine = targetLine.slice(0, idx);
+        renderDemoViewer();
+        idx += 2;
+        editorAnimTimers.push(setTimeout(typeNext, 28));
+      } else {
+        state.editorPhase = "fixed";
+        state.editorTypedLine = targetLine;
+        renderDemoViewer();
+      }
+    };
+    typeNext();
+  }, 1150);
+
+  editorAnimTimers.push(t1);
+}
+
 function renderDemoViewer() {
   const viewer = document.getElementById("demo-viewer");
   if (!viewer) return;
@@ -658,41 +717,65 @@ function renderDemoViewer() {
     return;
   }
 
-  const fixed = state.demoFixState !== "bug";
-  const rows = fixed
-    ? [
-        [10, "def find_user(username):", ""],
-        [11, "  # Fixed! Safe parameterized database query", "ok"],
-        [12, '  cursor.execute("SELECT * FROM users WHERE name = ?", (username,))', "ok"],
-        [13, "  return cursor.fetchone()", "ok"],
-      ]
-    : [
-        [10, "def find_user(username):", ""],
-        [11, "  # Bug! User input glued directly into SQL (security risk)", "bug"],
-        [12, '  query = f"SELECT * FROM users WHERE name = \'{username}\'"', "bug"],
-        [13, "  return cursor.execute(query).fetchone()", "bug"],
-      ];
+  const phase = state.editorPhase;
+  let bannerHtml = "";
+  let rows = [];
 
-  const barText =
-    state.demoFixState === "offline"
-      ? "FIXED FOR FREE · Offline rule patched lines 11–13"
-      : state.demoFixState === "ai"
-      ? "FIXED WITH GEMINI · Only changed lines 11–13"
-      : "BUG FOUND · Unsafe SQL query on line 12";
+  if (phase === "bug") {
+    bannerHtml = `<span>BUG FOUND · Memory leak in server.cpp (line 13)</span><span>Offline Check</span>`;
+    rows = [
+      [11, "char* buf = (char*)malloc(256);", ""],
+      [12, "if (!ready) {", ""],
+      [13, "  // Bug! Returns early without freeing memory", "bug"],
+      [14, "  return -1;", "bug"],
+      [15, "}", ""],
+    ];
+  } else if (phase === "thinking") {
+    bannerHtml = `<span>${state.editorFixLabel} is thinking<span class="thinking-dots"><i></i><i></i><i></i></span></span><span>Reading lines 11–15</span>`;
+    rows = [
+      [11, "char* buf = (char*)malloc(256);", "scanning"],
+      [12, "if (!ready) {", "scanning"],
+      [13, "  // Analyzing early return memory path...", "scanning"],
+      [14, "  return -1;", "scanning"],
+      [15, "}", "scanning"],
+    ];
+  } else if (phase === "fixing") {
+    bannerHtml = `<span>Fixing memory bug<span class="thinking-dots"><i></i><i></i><i></i></span></span><span>Writing safe patch</span>`;
+    rows = [
+      [11, "char* buf = (char*)malloc(256);", ""],
+      [12, "if (!ready) {", ""],
+      [13, `${state.editorTypedLine}<span class="typing-cursor"></span>`, "typing"],
+      [14, "  return -1;", ""],
+      [15, "}", ""],
+    ];
+  } else {
+    bannerHtml = `<span>FIXED · Memory bug solved by ${state.editorFixLabel}!</span><span>0 leaks · Saved</span>`;
+    rows = [
+      [11, "char* buf = (char*)malloc(256);", ""],
+      [12, "if (!ready) {", ""],
+      [13, "  free(buf); // Fixed! Memory freed before returning", "ok"],
+      [14, "  return -1;", "ok"],
+      [15, "}", ""],
+    ];
+  }
 
+  const busy = phase === "thinking" || phase === "fixing";
   viewer.innerHTML = `
-    <div class="demo-viewer-bar">
-      <span style="color:${fixed ? "var(--sev-ok)" : "var(--sev-critical)"};">${barText}</span>
-      <span>database.py</span>
-    </div>
-    <div style="padding:1rem;display:flex;flex-direction:column;gap:0.9rem;justify-content:space-between;flex:1;">
-      <div style="background:var(--bg-code);border:1px solid var(--border-hairline);border-radius:8px;padding:0.75rem 0.5rem;">
-        ${rows.map(([n, txt, cls]) => `<div class="diff-row ${cls}"><span>${n}</span><span>${txt}</span></div>`).join("")}
+    <div class="editor-sim">
+      <div class="demo-viewer-bar">
+        <span>Veriq Editor · server.cpp</span>
+        <span>${phase === "fixed" ? "Saved to disk" : "Problems: " + (phase === "fixed" ? "0" : "1")}</span>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:0.55rem;">
-        <button type="button" class="hud-btn" data-sandbox-fix="offline">Fix Free (Offline)</button>
-        <button type="button" class="hud-btn accent" data-sandbox-fix="ai">Fix with Gemini</button>
-        <button type="button" class="hud-btn" data-sandbox-fix="bug">Reset</button>
+      <div class="editor-status-banner ${phase}">${bannerHtml}</div>
+      <div style="padding:0.95rem;display:flex;flex-direction:column;gap:0.9rem;justify-content:space-between;flex:1;">
+        <div style="background:#030305;border:1px solid var(--border-hairline);border-radius:8px;padding:0.65rem 0.45rem;">
+          ${rows.map(([n, txt, cls]) => `<div class="diff-row ${cls}"><span>${n}</span><span>${txt}</span></div>`).join("")}
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:0.55rem;">
+          <button type="button" class="hud-btn accent" data-sandbox-fix="Gemini" ${busy ? "disabled" : ""}>Fix Memory Bug with Gemini</button>
+          <button type="button" class="hud-btn" data-sandbox-fix="Offline Rule" ${busy ? "disabled" : ""}>Fix Free (Offline)</button>
+          <button type="button" class="hud-btn" data-sandbox-reset="1">Reset</button>
+        </div>
       </div>
     </div>
   `;
@@ -785,7 +868,154 @@ function renderOverview() {
   ).join("");
 }
 
-/* Slide 1 Particle Lattice Canvas (pauses when away from Slide 1) */
+/* Crab Agents Eating Bugs Overlay */
+const bugs = [];
+let crabs = [];
+let crabRaf = null;
+
+function spawnBug(x, y) {
+  if (!state.crabsOn || !els.fx || bugs.length >= 8) return;
+  const el = document.createElement("div");
+  el.className = "bug";
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+  el.innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26"><use href="#bug"/></svg>';
+  els.fx.appendChild(el);
+  bugs.push({ el, x, y, claimed: false, gone: false });
+}
+
+function releaseSwarm(count = 6) {
+  if (!state.crabsOn) toggleCrabs(true);
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  for (let i = 0; i < count; i++) {
+    spawnBug(w * (0.14 + Math.random() * 0.72), h * (0.18 + Math.random() * 0.56));
+  }
+}
+
+function setupCrabs() {
+  if (!els.fx) return;
+  const roles = [
+    { name: "reviewer", color: "#ff6a3d" },
+    { name: "evaluator", color: "#5eead4" },
+    { name: "fixer", color: "#a48fff" },
+  ];
+
+  crabs = roles.map((r, i) => {
+    const el = document.createElement("div");
+    el.className = "crab";
+    el.style.color = r.color;
+    el.innerHTML = `<svg class="crab-svg" viewBox="0 0 64 48"><use href="#crab"/></svg><span class="crab-label">${r.name}</span>`;
+    els.fx.appendChild(el);
+    return {
+      el,
+      svg: el.querySelector(".crab-svg"),
+      x: window.innerWidth * (0.28 + i * 0.22),
+      y: window.innerHeight - 72,
+      homeX: 0.28 + i * 0.22,
+      target: null,
+      chompTicks: 0,
+    };
+  });
+
+  setInterval(() => {
+    if (state.crabsOn && bugs.length < 3 && !document.hidden) {
+      spawnBug(window.innerWidth * (0.12 + Math.random() * 0.76), window.innerHeight * (0.18 + Math.random() * 0.55));
+    }
+  }, 3400);
+
+  function tick(now) {
+    if (!state.crabsOn) {
+      crabRaf = null;
+      return;
+    }
+
+    const baseLine = window.innerHeight - 72;
+    crabs.forEach((c, idx) => {
+      if (!c.target || c.target.gone) {
+        c.target = bugs.find((b) => !b.claimed && !b.gone) || null;
+        if (c.target) c.target.claimed = true;
+      }
+
+      const idleX = window.innerWidth * c.homeX + Math.sin(now / 1200 + idx * 2) * 28;
+      const tx = c.target ? c.target.x : idleX;
+      const ty = c.target ? c.target.y + 18 : baseLine;
+      const dx = tx - c.x;
+      const dy = ty - c.y;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > 6) {
+        const speed = c.target ? 3.5 : 1.4;
+        c.x += (dx / dist) * Math.min(speed, dist);
+        c.y += (dy / dist) * Math.min(speed, dist);
+        c.el.classList.add("walk");
+        c.el.classList.remove("snip");
+        if (c.svg) c.svg.style.transform = dx < -1 ? "scaleX(-1)" : "";
+      } else {
+        c.el.classList.remove("walk");
+        if (c.target) {
+          c.el.classList.add("snip");
+          c.chompTicks++;
+          if (c.chompTicks > 34) {
+            const eaten = c.target;
+            eaten.gone = true;
+            eaten.el.classList.add("squashed");
+            setTimeout(() => {
+              eaten.el.remove();
+              const pos = bugs.indexOf(eaten);
+              if (pos !== -1) bugs.splice(pos, 1);
+            }, 380);
+            c.target = null;
+            c.chompTicks = 0;
+            state.bugsSquashed += 1;
+            syncCrabButton();
+          }
+        }
+      }
+
+      c.el.style.transform = `translate3d(${c.x}px, ${c.y}px, 0)`;
+    });
+
+    crabRaf = requestAnimationFrame(tick);
+  }
+
+  syncCrabButton();
+  if (state.crabsOn) {
+    els.fx.style.display = "";
+    crabRaf = requestAnimationFrame(tick);
+  } else {
+    els.fx.style.display = "none";
+  }
+
+  return () => {
+    if (state.crabsOn && !crabRaf) {
+      crabRaf = requestAnimationFrame(tick);
+    }
+  };
+}
+
+let resumeCrabs = null;
+
+function syncCrabButton() {
+  if (!els.btnCrabs) return;
+  if (!state.crabsOn) {
+    els.btnCrabs.textContent = "Crabs off (C)";
+    els.btnCrabs.classList.remove("is-active");
+  } else {
+    els.btnCrabs.textContent = state.bugsSquashed > 0 ? `Crabs on · ${state.bugsSquashed} fixed (C)` : "Crabs on (C)";
+    els.btnCrabs.classList.add("is-active");
+  }
+}
+
+function toggleCrabs(force) {
+  const next = typeof force === "boolean" ? force : !state.crabsOn;
+  state.crabsOn = next;
+  if (els.fx) els.fx.style.display = next ? "" : "none";
+  syncCrabButton();
+  if (next && resumeCrabs) resumeCrabs();
+}
+
+/* Slide 1 Particle Lattice Canvas */
 let heroRaf = null;
 function setupHeroCanvas() {
   const canvas = document.getElementById("hero-canvas");
@@ -798,7 +1028,7 @@ function setupHeroCanvas() {
   let mx = -999;
   let my = -999;
   const pts = [];
-  const COUNT = 54;
+  const COUNT = 50;
 
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -880,7 +1110,7 @@ function setupHeroCanvas() {
   };
 }
 
-/* Slide 2 Packet Stream Canvas + Counter (pauses when away from Slide 2) */
+/* Slide 2 Packet Stream Canvas */
 let probRaf = null;
 let packetTick = 0;
 function setupProblemCanvas() {
@@ -1074,6 +1304,7 @@ function init() {
   renderRoadmap();
   resumeHeroCanvas = setupHeroCanvas();
   resumeProblemCanvas = setupProblemCanvas();
+  resumeCrabs = setupCrabs();
   syncDeckUi();
 
   els.viewport.addEventListener("click", async (e) => {
@@ -1162,7 +1393,14 @@ function init() {
 
     const fixBtn = e.target.closest("[data-sandbox-fix]");
     if (fixBtn) {
-      state.demoFixState = fixBtn.dataset.sandboxFix;
+      startEditorFixAnimation(fixBtn.dataset.sandboxFix);
+      return;
+    }
+
+    if (e.target.closest("[data-sandbox-reset]")) {
+      clearEditorTimers();
+      state.editorPhase = "bug";
+      state.editorTypedLine = "";
       renderDemoViewer();
       return;
     }
@@ -1187,6 +1425,7 @@ function init() {
       if (act === "start-deck") goToSlide(1);
       if (act === "jump-arch") goToSlide(3);
       if (act === "restart-deck") goToSlide(0);
+      if (act === "swarm") releaseSwarm(6);
       return;
     }
 
@@ -1203,6 +1442,12 @@ function init() {
       } catch {
         if (btn) btn.textContent = "github.com/apilbhandarimss/Veriq";
       }
+      return;
+    }
+
+    // Click empty slide space to drop a bug for the crabs!
+    if (!e.target.closest("button, a, .surface, .packet-monitor, .arch-diagram, .arch-detail, .demo-viewer, .qr-card")) {
+      spawnBug(e.clientX, e.clientY);
     }
   });
 
@@ -1233,6 +1478,10 @@ function init() {
 
   els.btnNotes.addEventListener("click", () => toggleNotes());
   els.btnCloseNotes.addEventListener("click", () => toggleNotes(false));
+
+  if (els.btnCrabs) {
+    els.btnCrabs.addEventListener("click", () => toggleCrabs());
+  }
 
   els.btnFullscreen.addEventListener("click", toggleFullscreen);
   document.addEventListener("fullscreenchange", syncFullscreenLabel);
@@ -1283,6 +1532,11 @@ function init() {
     if (e.key === "n" || e.key === "N") {
       e.preventDefault();
       toggleNotes();
+      return;
+    }
+    if (e.key === "c" || e.key === "C") {
+      e.preventDefault();
+      toggleCrabs();
       return;
     }
     if (e.key === "?") {

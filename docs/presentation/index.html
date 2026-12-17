@@ -14,6 +14,34 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
+  <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+    <defs>
+      <symbol id="crab" viewBox="0 0 64 48">
+        <g fill="currentColor" stroke="currentColor">
+          <g class="crab-leg" stroke-width="3" stroke-linecap="round" fill="none">
+            <path d="M16 30L5 36M17 35L8 44M48 30L59 36M47 35L56 44" />
+          </g>
+          <ellipse cx="32" cy="30" rx="19" ry="12" stroke="none" />
+          <g class="crab-claw"><circle cx="10" cy="17" r="7" stroke="none" /></g>
+          <g class="crab-claw"><circle cx="54" cy="17" r="7" stroke="none" /></g>
+          <path d="M18 24L11 20M46 24L53 20" stroke-width="3" />
+          <path d="M27 20V13M37 20V13" stroke-width="2" />
+          <circle cx="27" cy="12" r="3.5" fill="#fff" stroke="none" />
+          <circle cx="37" cy="12" r="3.5" fill="#fff" stroke="none" />
+          <circle cx="27" cy="12" r="1.5" fill="#111" stroke="none" />
+          <circle cx="37" cy="12" r="1.5" fill="#111" stroke="none" />
+        </g>
+      </symbol>
+      <symbol id="bug" viewBox="0 0 24 24">
+        <g fill="currentColor">
+          <ellipse cx="12" cy="14" rx="5" ry="6.5" />
+          <circle cx="12" cy="6" r="3" />
+        </g>
+        <path d="M3 9l4 3M3 15l4-1M3 21l4-4M21 9l-4 3M21 15l-4-1M21 21l-4-4" stroke="currentColor" stroke-width="1.6" fill="none" />
+      </symbol>
+    </defs>
+  </svg>
+
   <div class="deck-shell" id="deck-shell">
     <div class="progress-track" aria-hidden="true">
       <div class="progress-fill" id="progress-fill"></div>
@@ -52,9 +80,13 @@
       <div class="slides-viewport" id="slides-viewport"></div>
     </main>
 
+    <div class="fx-layer" id="fx" aria-hidden="true"></div>
+
     <footer class="bottom-hud" role="navigation" aria-label="Slide navigation">
       <div class="hud-hints">
-        <button type="button" class="hud-link" id="btn-notes" title="Toggle presenter notes (N)">Presenter notes (N)</button>
+        <button type="button" class="hud-link" id="btn-notes" title="Toggle presenter notes (N)">Notes (N)</button>
+        <span class="sep" aria-hidden="true">·</span>
+        <button type="button" class="hud-link" id="btn-crabs" title="Toggle animated crab agents (C)">Crabs on (C)</button>
         <span class="sep" aria-hidden="true">·</span>
         <button type="button" class="hud-link" id="btn-shortcuts" title="Keyboard shortcuts (?)">Shortcuts (?)</button>
       </div>
@@ -113,6 +145,8 @@
           <div><dt><kbd>G</kbd> or <kbd>O</kbd></dt><dd>Toggle slide overview grid</dd></div>
           <div><dt><kbd>F</kbd></dt><dd>Toggle fullscreen presentation mode</dd></div>
           <div><dt><kbd>N</kbd></dt><dd>Toggle live presenter talking notes</dd></div>
+          <div><dt><kbd>C</kbd></dt><dd>Toggle crab agents on/off</dd></div>
+          <div><dt>Click empty slide</dt><dd>Drop a bug for the crabs to fix</dd></div>
           <div><dt><kbd>1</kbd>–<kbd>9</kbd>, <kbd>0</kbd></dt><dd>Jump directly to slides 1–10</dd></div>
           <div><dt><kbd>Home</kbd> / <kbd>End</kbd></dt><dd>Jump to title or closing slide</dd></div>
           <div><dt>Swipe Left / Right</dt><dd>Navigate slides on touchscreens</dd></div>

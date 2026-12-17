@@ -1083,6 +1083,181 @@ kbd {
   font-size: 0.75rem;
 }
 
+/* Crab Agents & Bug Overlay */
+.fx-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 25;
+  overflow: hidden;
+}
+
+.crab {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 60px;
+  height: 44px;
+  margin: -22px 0 0 -30px;
+  will-change: transform;
+}
+
+.crab-svg {
+  width: 100%;
+  height: 100%;
+  transition: transform 180ms var(--ease-out);
+}
+
+.crab-label {
+  position: absolute;
+  top: 43px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-secondary);
+  background: rgba(8, 8, 11, 0.78);
+  padding: 1px 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.crab-leg {
+  transform-origin: center;
+  transform-box: fill-box;
+}
+
+.crab.walk .crab-leg {
+  animation: crabLeg 170ms infinite alternate;
+}
+
+@keyframes crabLeg {
+  to { transform: translateY(2px) rotate(8deg); }
+}
+
+.crab-claw {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+
+.crab.snip .crab-claw {
+  animation: crabSnip 150ms infinite alternate;
+}
+
+@keyframes crabSnip {
+  to { transform: rotate(-24deg); }
+}
+
+.bug {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  color: var(--sev-critical);
+  animation: bugPop 260ms var(--ease-out);
+  filter: drop-shadow(0 0 8px rgba(255, 87, 87, 0.35));
+}
+
+.bug.squashed {
+  color: var(--sev-ok);
+  opacity: 0;
+  transform: scale(1.9);
+  transition: opacity 380ms var(--ease-out), transform 380ms var(--ease-out), color 160ms;
+}
+
+@keyframes bugPop {
+  from { transform: scale(0); }
+  to { transform: scale(1); }
+}
+
+/* Animated Live Editor Fix Sequence */
+.editor-sim {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--bg-code);
+}
+
+.editor-status-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid var(--border-hairline);
+  background: rgba(164, 143, 255, 0.08);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  min-height: 40px;
+}
+
+.editor-status-banner.thinking {
+  background: rgba(164, 143, 255, 0.14);
+  color: var(--accent);
+}
+
+.editor-status-banner.fixing {
+  background: rgba(245, 158, 11, 0.12);
+  color: var(--sev-warn);
+}
+
+.editor-status-banner.fixed {
+  background: rgba(52, 211, 153, 0.12);
+  color: var(--sev-ok);
+}
+
+.editor-status-banner.bug {
+  background: rgba(255, 87, 87, 0.12);
+  color: var(--sev-critical);
+}
+
+.thinking-dots {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  margin-left: 4px;
+}
+
+.thinking-dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: dotBounce 900ms infinite ease-in-out;
+}
+
+.thinking-dots i:nth-child(2) { animation-delay: 150ms; }
+.thinking-dots i:nth-child(3) { animation-delay: 300ms; }
+
+@keyframes dotBounce {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-3px); }
+}
+
+.diff-row.scanning {
+  background: rgba(164, 143, 255, 0.14);
+  color: #e9e4ff;
+}
+
+.diff-row.typing {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fde68a;
+}
+
+.typing-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 1em;
+  background: currentColor;
+  vertical-align: -2px;
+  margin-left: 2px;
+  animation: blinkCur 650ms steps(2) infinite;
+}
+
+@keyframes blinkCur {
+  50% { opacity: 0; }
+}
+
 @media (max-width: 960px) {
   .topbar { padding: 0.75rem 1rem; }
   .bottom-hud { padding: 0.65rem 1rem; }

@@ -44,7 +44,7 @@ export const SOLUTION_STEPS = [
     title: "Quick Offline Rules",
     sub: "Spot leaked passwords, memory bugs & common errors",
     cost: "Free ($0)",
-    trace: "Step 2: Offline rules caught a leaked key & SQL bug without calling AI (free).",
+    trace: "Step 2: Offline rules caught a leaked password & memory bug without AI (free).",
   },
   {
     id: "ai",
@@ -52,7 +52,7 @@ export const SOLUTION_STEPS = [
     title: "Smart AI Help",
     sub: "Use Gemini, Claude, or local AI for harder bugs",
     cost: "Your choice",
-    trace: "Step 3: Gemini reviewed the tricky logic and prepared a clean 4-line fix.",
+    trace: "Step 3: Gemini thought through the memory leak and patched only 2 lines.",
   },
 ];
 
@@ -69,7 +69,7 @@ export const ARCH_NODES = {
     title: "2. Local Server",
     where: "Runs quietly on your laptop",
     role: "Connects the editor to your files and blocks access to private secret files.",
-    example: "Stays on localhost — nothing goes to the internet unless you ask.",
+    example: "Stays on your computer — nothing goes to the internet unless you ask.",
   },
   fsbuild: {
     id: "fsbuild",
@@ -105,18 +105,18 @@ export const AI_PROVIDERS = {
   gemini: {
     label: "Google Gemini",
     tag: "Default Cloud AI",
-    role: "Finds deeper logic bugs, explains project structure, and writes clean fixes.",
+    role: "Finds deeper logic & memory bugs, explains project risks, and writes small fixes.",
     bullets: [
       ["Deep Code Review", "Checks quality, security, and memory bugs in parallel"],
       ["Plain-English Summary", "Explains overall project risk in simple terms"],
-      ["Fast or Smart Models", "Pick Gemini Flash for speed or Pro-level models for depth"],
+      ["Fast or Smart Models", "Pick Gemini Flash for speed or deeper models for logic"],
     ],
     previewTitle: "What Gemini sends back",
     previewLines: [
-      ["File", "ui_manager.cpp (lines 12–16)"],
-      ["Issue", "Memory not saved before returning"],
-      ["Severity", "Critical · Fixed in 4 lines"],
-      ["Summary", "\"Saved item properly before returning handle.\""],
+      ["File", "server.cpp (lines 12–16)"],
+      ["Issue", "Memory leak on early return"],
+      ["Severity", "Critical · Fixed in 2 lines"],
+      ["Summary", "\"Freed buffer safely before returning.\""],
     ],
   },
   claude: {
@@ -229,8 +229,8 @@ export const PRIVACY_PROBES = [
 
 export const DEMO_STEPS = [
   { id: "s1", title: "1. Open & scan for free", sub: "Finds leaked keys & bugs immediately" },
-  { id: "s2", title: "2. Fix with 1 click", sub: "Try free offline fix vs. Gemini fix" },
-  { id: "s3", title: "3. Run & see errors", sub: "Build code and jump straight to the bug" },
+  { id: "s2", title: "2. Watch Gemini fix a memory bug", sub: "Thinks -> types the exact 2-line fix" },
+  { id: "s3", title: "3. Run & jump to errors", sub: "Build code and open the exact bug line" },
   { id: "s4", title: "4. Switch AI anytime", sub: "Swap Gemini, Ollama, or themes live" },
 ];
 
@@ -307,20 +307,20 @@ export const SLIDES_META = [
   { id: 4, kicker: "How It Works", sub: "Simple view of the pieces" },
   { id: 5, kicker: "AI Choice", sub: "Gemini & switchable models" },
   { id: 6, kicker: "Privacy", sub: "Your code stays on your laptop" },
-  { id: 7, kicker: "Live Demo", sub: "See it in action" },
+  { id: 7, kicker: "Live Demo", sub: "Watch Gemini fix a memory bug" },
   { id: 8, kicker: "Why Built This Way", sub: "Smart design choices" },
   { id: 9, kicker: "Today & Next", sub: "What works now vs. future" },
   { id: 10, kicker: "Closing & Credits", sub: "DevFest Nepal 2026" },
 ];
 
 export const SPEAKER_NOTES = [
-  "Slide 1: Welcome everyone. Veriq is a Top 5 finalist built for Agents of Change at DevFest Nepal 2026. In one sentence: it's a private code editor that checks your code locally before ever spending AI credits.",
-  "Slide 2: Toggle between 'Typical AI IDE' and 'With Veriq'. Point out four everyday annoyances: background tracking, paying AI for simple mistakes, switching between 4 apps, and AI rewriting whole files.",
+  "Slide 1: Welcome everyone! Notice the little crab agents patrolling the bottom — click anywhere on the screen to drop a bug and watch them hunt it down and fix it. Veriq is a private code editor that checks your code locally before AI does.",
+  "Slide 2: Toggle between 'Typical AI Editor' and 'With Veriq'. Point out four everyday annoyances: background tracking, paying AI for simple mistakes, switching between 4 apps, and AI rewriting whole files.",
   "Slide 3: Click 'Simulate Pass'. Explain the 3 simple steps: 1) Run your compiler for free, 2) Catch secrets & common bugs offline for free, 3) Bring in AI only for the hard logic.",
   "Slide 4: Click 'Trace Flow'. Walk through how a click in the editor goes through the local server, checks files offline, and only reaches AI when you ask.",
   "Slide 5: Click through Gemini, Claude, NIM, Ollama, and Offline Mode. Emphasize: Google Gemini powers deep review and summaries, or you can run completely offline with Ollama or Offline Mode.",
   "Slide 6: Test the 4 buttons at the bottom live—show that normal files open, .env secret files are blocked, API keys stay hidden, and AI fixes only send nearby lines.",
-  "Slide 7: Check off each demo step or flip to 'Fix Sandbox' and click 'Fix Free' or 'Fix with Gemini' right on the slide.",
+  "Slide 7: Click 'Fix Memory Bug with Gemini' to show Gemini thinking and typing the fix line-by-line right in the editor, and hit 'Release the crabs' to drop a swarm of bugs for the crabs to squash!",
   "Slide 8: Click any of the 4 rows to highlight our practical choices—3 focused checks, small safe edits, zero-bloat themes, and one shared app for web & desktop.",
   "Slide 9: Be honest and clear: left side is working right now in Beta, right side is what we're building next.",
   "Slide 10: Thank the judges, credit the team (Apil Bhandari, Bipan Shrestha, Biraj Bhusal, Baivav Dhital), point to the GitHub QR placeholder, and invite questions.",
