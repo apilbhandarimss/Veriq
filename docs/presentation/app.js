@@ -17,6 +17,7 @@ import {
   SPEAKER_NOTES,
 } from "./slides.js";
 import { QR_CODE_DATA_URI } from "./qr-data.js";
+import { exportPresentationPptx } from "./pptx-export.js";
 
 const TOTAL_SLIDES = 11;
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -448,6 +449,7 @@ function buildSlideTemplates() {
               <span>GitHub</span>
               <span aria-hidden="true">&nearr;</span>
             </a>
+            <button type="button" class="cta-ghost" data-action="download-pptx">Download PPTX (36 Slides)</button>
             <button type="button" class="cta-ghost" data-action="restart-deck">Restart</button>
             <a href="../" class="cta-ghost">Project Site</a>
           </div>
@@ -1068,16 +1070,16 @@ function renderExtensionsSection() {
   el.innerHTML = `
     <article class="surface swap-in">
       <div>
-        <div class="kicker"><span class="acc">Full Workbench</span></div>
-        <h3 style="font-family:var(--font-display);font-size:1.35rem;font-weight:800;margin-top:0.3rem;">${feats.title}</h3>
-        <p style="font-size:0.92rem;color:var(--text-secondary);margin-top:0.25rem;">${feats.sub}</p>
+        <div class="kicker"><span class="acc">All Built-In Tools</span></div>
+        <h3 style="font-family:var(--font-display);font-size:1.28rem;font-weight:800;margin-top:0.25rem;">${feats.title}</h3>
+        <p style="font-size:0.86rem;color:var(--text-secondary);margin-top:0.2rem;">${feats.sub}</p>
       </div>
-      <div class="ext-interactive-list">
+      <div class="feat-mini-grid">
         ${feats.cards
           .map(
             (c) => `
           <button type="button" class="ext-item-btn ${c.id === state.extraFeatId ? "is-active" : ""}" data-extra-feat="${c.id}">
-            <strong>${c.name}</strong>
+            <strong style="font-size:0.82rem;">${c.name}</strong>
             <span class="ext-tag">${c.tag}</span>
           </button>`
           )
@@ -1686,6 +1688,29 @@ function syncFullscreenLabel() {
   els.fullscreenLabel.textContent = document.fullscreenElement ? "Exit Fullscreen" : "Fullscreen";
 }
 
+let exportingPptx = false;
+async function triggerPptxDownload(btn) {
+  if (exportingPptx) return;
+  exportingPptx = true;
+  const labelEl = btn?.querySelector("span") || btn;
+  const original = labelEl ? labelEl.textContent : "";
+  if (btn) btn.disabled = true;
+  if (labelEl) labelEl.textContent = "Building PPTX...";
+  try {
+    const count = await exportPresentationPptx();
+    if (labelEl) labelEl.textContent = `Saved (${count} slides)`;
+  } catch (err) {
+    if (labelEl) labelEl.textContent = "Export Failed";
+    console.error(err);
+  } finally {
+    setTimeout(() => {
+      if (labelEl && original) labelEl.textContent = original;
+      if (btn) btn.disabled = false;
+      exportingPptx = false;
+    }, 2200);
+  }
+}
+
 function parseInitialHash() {
   const match = window.location.hash.match(/^#slide-(\d+)$/);
   if (match) {
@@ -1899,6 +1924,7 @@ function init() {
       if (act === "jump-see-work") goToSlide(6);
       if (act === "restart-deck") goToSlide(0);
       if (act === "swarm") releaseSwarm(3);
+      if (act === "download-pptx") triggerPptxDownload(actionBtn);
       return;
     }
 
@@ -1966,6 +1992,11 @@ function init() {
 
   if (els.btnCrabs) {
     els.btnCrabs.addEventListener("click", () => toggleCrabs());
+  }
+
+  const btnDownloadPptx = document.getElementById("btn-download-pptx");
+  if (btnDownloadPptx) {
+    btnDownloadPptx.addEventListener("click", () => triggerPptxDownload(btnDownloadPptx));
   }
 
   els.btnFullscreen.addEventListener("click", toggleFullscreen);
