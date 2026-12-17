@@ -1,3 +1,75 @@
+export const PROBLEM_ITEMS = {
+  telemetry: {
+    id: "telemetry",
+    title: "Default Telemetry & Marketplace Walls",
+    tag: "Privacy loss",
+    conventional: "Proprietary editors transmit usage/crash telemetry by default and gate extensions behind closed marketplaces.",
+    veriqFix: "Zero telemetry endpoints in Veriq, enableTelemetry: false in Code-OSS overrides, and Open VSX support built in.",
+    snippet: `// code-oss-fork/product.override.json
+"enableTelemetry": false,
+"extensionsGallery": {
+  "serviceUrl": "https://open-vsx.org/vscode/gallery"
+}`,
+  },
+  tokens: {
+    id: "tokens",
+    title: "Token Burn on Deterministic Defects",
+    tag: "Wasted spend",
+    conventional: "Sending entire files to paid cloud LLMs just to catch bare excepts, leaked API keys, or unfreed malloc() calls.",
+    veriqFix: "StaticScanner + compiler diagnostics catch deterministic bugs locally in milliseconds for $0 tokens.",
+    snippet: `// src/scanners/staticScanner.ts ($0 tokens)
+Secret Shield      -> AWS / GitHub / Gemini / PEM keys
+C/C++ Memory       -> malloc/free asymmetry & strcpy
+Python Essentials  -> SQLi f-strings & bare except:`,
+  },
+  fragmented: {
+    id: "fragmented",
+    title: "Fragmented Tooling Loop",
+    tag: "Context switch",
+    conventional: "Developers jump between an editor, separate terminal, manual linter, and browser chat windows to copy-paste snippets.",
+    veriqFix: "Monaco Editor, CMake/g++/Python runner, Git status/diff, and multi-provider review share one Problems panel.",
+    snippet: `// Unified localhost workbench (src/server.ts)
+/api/fs/*       -> direct-on-disk editing
+/api/build/*    -> CMake / g++ / Python / Node runner
+/api/review*    -> static + AI findings in Monaco`,
+  },
+  rewrites: {
+    id: "rewrites",
+    title: "Unscoped Black-Box Rewrites",
+    tag: "Low trust",
+    conventional: "Generic chat assistants regenerate entire source files, silently dropping edge cases or altering unrelated functions.",
+    veriqFix: "Ask AI to Fix bounds context to ±25 lines around the diagnostic and replaces only startLine..endLine.",
+    snippet: `// POST /api/review/fix (src/server.ts)
+const ctxFrom = Math.max(1, reqStart - 25);
+const ctxTo   = Math.min(totalLines, reqEnd + 25);
+// Patches only lines [startLine..endLine] on disk`,
+  },
+};
+
+export const SOLUTION_LAYERS = {
+  compiler: {
+    id: "compiler",
+    title: "Layer 1 · Compilers & Build Targets",
+    cost: "$0 tokens",
+    detail: "Auto-discovers CMakeLists.txt, *.cpp, main.py, app.py or veriq.targets.json. Executes real builds and maps file:line:column compiler diagnostics directly into Monaco.",
+    sampleOut: "[Layer 1 · g++ -std=c++20] server.cpp:14:9: warning: unused variable / build status mapped to Problems panel (0 tokens).",
+  },
+  static: {
+    id: "static",
+    title: "Layer 2 · Deterministic Evaluators & Cache",
+    cost: "$0 tokens",
+    detail: "Secret Shield, C/C++ Memory & Safety, Python Essentials, JS/TS Strict Guard, custom regex, and instructions.md run locally with SHA-256 hash caching.",
+    sampleOut: "[Layer 2 · StaticScanner] Flagged SQLi f-string in database.py:18 + malloc() leak on early return in server.cpp:22 (0 tokens).",
+  },
+  ai: {
+    id: "ai",
+    title: "Layer 3 · Contextual AI & ±25-Line Fixer",
+    cost: "BYO model",
+    detail: "Only when deeper reasoning is requested: Gemini, Claude, NVIDIA NIM, or local Ollama runs chunked multi-pass reviews, triage, and surgical line-bounded fixes.",
+    sampleOut: "[Layer 3 · Gemini / Ollama] Grouped repo into architectural cohorts, surfaced cross-path logic flaws, patched lines 12–16.",
+  },
+};
+
 export const ARCH_NODES = {
   ui: {
     id: "ui",
@@ -5,7 +77,7 @@ export const ARCH_NODES = {
     sub: "Monaco Editor + Electron / Browser",
     files: "src/web/dashboard.ts · electron/main.cjs",
     summary:
-      "Server-rendered workspace workbench loading Monaco Editor locally from /monaco/vs (zero external CDN). Packaged as a standalone Linux/Windows desktop app via Electron or accessed directly at localhost:3000.",
+      "Server-rendered workspace workbench loading Monaco Editor locally from /monaco/vs (zero external CDN). Packaged as a standalone Linux/Windows desktop app via Electron or accessed at localhost:3000.",
     flows: "Dispatches file edits, build commands, and review triggers over local HTTP to Express; renders Problems diagnostics and inline patches.",
     snippet: `// electron/main.cjs
 const freePort = await allocateFreePort(); // 127.0.0.1
@@ -100,6 +172,15 @@ export const AI_PROVIDERS = {
     responseSchema: toGenAiSchema(FINDINGS_JSON_SCHEMA),
   },
 });`,
+    schemaOutput: `{
+  <span class="tok-key">"findings"</span>: [{
+    <span class="tok-key">"file"</span>: <span class="tok-str">"src/packages/ui/ui_manager.cpp"</span>,
+    <span class="tok-key">"line_start"</span>: 12, <span class="tok-key">"line_end"</span>: 16,
+    <span class="tok-key">"category"</span>: <span class="tok-str">"memory_leak"</span>,
+    <span class="tok-key">"severity"</span>: <span class="tok-str">"critical"</span>,
+    <span class="tok-key">"title"</span>: <span class="tok-str">"Uninitialized access and missing insert"</span>
+  }]
+}`,
   },
   claude: {
     label: "Anthropic Claude",
@@ -117,6 +198,14 @@ export const AI_PROVIDERS = {
   headers: { <span class="tok-str">"x-api-key"</span>: <span class="tok-kw">this</span>.apiKey, <span class="tok-str">"anthropic-version"</span>: <span class="tok-str">"2023-06-01"</span> },
   body: JSON.stringify({ model, max_tokens: 4096, system, messages }),
 });`,
+    schemaOutput: `{
+  <span class="tok-key">"risk_level"</span>: <span class="tok-str">"high"</span>,
+  <span class="tok-key">"cohorts"</span>: [{
+    <span class="tok-key">"name"</span>: <span class="tok-str">"UI System"</span>,
+    <span class="tok-key">"files"</span>: [<span class="tok-str">"src/packages/ui/ui_manager.cpp"</span>]
+  }],
+  <span class="tok-key">"plain_english_summary"</span>: <span class="tok-str">"..."</span>
+}`,
   },
   openai: {
     label: "OpenAI-Compat & NIM",
@@ -136,6 +225,12 @@ export const AI_PROVIDERS = {
   headers: { Authorization: <span class="tok-str">\`Bearer \${apiKey}\`</span> },
   body: JSON.stringify({ model, temperature, messages }),
 });`,
+    schemaOutput: `{
+  <span class="tok-key">"startLine"</span>: 12,
+  <span class="tok-key">"endLine"</span>: 16,
+  <span class="tok-key">"replacementCode"</span>: <span class="tok-str">"const uint32_t id = next_id_++;\\ntexts_.emplace_back(...);"</span>,
+  <span class="tok-key">"explanation"</span>: <span class="tok-str">"Inserted text entry and closed function."</span>
+}`,
   },
   ollama: {
     label: "Local Ollama",
@@ -157,6 +252,15 @@ export const AI_PROVIDERS = {
     options: { temperature: 0.1, num_ctx: 8192 },
   }),
 });`,
+    schemaOutput: `<span class="tok-com">// Executed entirely on http://localhost:11434</span>
+{
+  <span class="tok-key">"findings"</span>: [{
+    <span class="tok-key">"file"</span>: <span class="tok-str">"database.py"</span>,
+    <span class="tok-key">"line_start"</span>: 14,
+    <span class="tok-key">"category"</span>: <span class="tok-str">"security"</span>,
+    <span class="tok-key">"title"</span>: <span class="tok-str">"SQL injection via formatted query"</span>
+  }]
+}`,
   },
   mock: {
     label: "Offline Rule Evaluator",
@@ -176,6 +280,12 @@ export const AI_PROVIDERS = {
     replacementCode: <span class="tok-str">'cursor.execute("SELECT ...", (param,))'</span>,
     explanation: <span class="tok-str">"Converted formatted SQL into parameterized query."</span>
   };
+}`,
+    schemaOutput: `<span class="tok-com">// Zero network calls · Deterministic output</span>
+{
+  <span class="tok-key">"startLine"</span>: 14, <span class="tok-key">"endLine"</span>: 15,
+  <span class="tok-key">"replacementCode"</span>: <span class="tok-str">"cursor.execute(\\"SELECT * FROM users WHERE username = ?\\", (user,))"</span>,
+  <span class="tok-key">"explanation"</span>: <span class="tok-str">"Parameterized SQL query (0 tokens)."</span>
 }`,
   },
 };
@@ -223,6 +333,33 @@ getEnvStatus() {
   },
 };
 
+export const PRIVACY_PROBES = {
+  disk: {
+    label: "Open demo_repo/database.py",
+    verdict: "ALLOWED · Direct Disk Read",
+    tone: "ok",
+    detail: "resolveWorkspaceFolder() & resolveSafeChildPath() permit non-protected project files inside active root.",
+  },
+  env: {
+    label: "Read ../.env or id_rsa",
+    verdict: "BLOCKED · Protected Path",
+    tone: "crit",
+    detail: "Rejected in src/server.ts: '..' traversal, .env*, .pem, id_rsa, .git, and node_modules are explicitly denied.",
+  },
+  key: {
+    label: "Inspect API Key in Browser",
+    verdict: "SERVER-SIDE ONLY · Boolean Flag",
+    tone: "ok",
+    detail: "ModelRegistry.getEnvStatus() returns { name, configured: boolean } — raw API keys never leave Node.",
+  },
+  fix: {
+    label: "Ask AI to Fix (lines 12–16)",
+    verdict: "SCOPED · ±25 Lines Only",
+    tone: "accent",
+    detail: "Only lines [max(1, start-25) .. min(total, end+25)] are sent to the selected provider instead of the whole repo.",
+  },
+};
+
 export const DEMO_STEPS = [
   {
     id: "step-1",
@@ -246,6 +383,83 @@ export const DEMO_STEPS = [
   },
 ];
 
+export const ENGINEERING_DECISIONS = [
+  {
+    id: "multipass",
+    kicker: "01 · Review Pipeline",
+    title: "Parallel Multi-Pass Analysis + Deduplication",
+    summary:
+      "ReviewEngine runs separate Quality, Memory Leak, and Security passes in parallel (Promise.all) per 12k-token chunk, then deduplicates by file::line::category::title.",
+    tradeoff:
+      "Multi-pass scanning consumes more tokens on full-repo cloud runs—explicitly mitigated via SHA-256 hash caching, Current File scope, and Offline Mode.",
+    code: `// src/core/engine.ts
+const results = await Promise.all([
+  runAnalysisPass(QUALITY_SYSTEM_PROMPT, chunk),
+  runAnalysisPass(MEMORY_LEAK_SYSTEM_PROMPT, chunk),
+  runAnalysisPass(SECURITY_SYSTEM_PROMPT, chunk),
+]);`,
+  },
+  {
+    id: "bounded",
+    kicker: "02 · Code Remediation",
+    title: "Bounded ±25-Line Fix Context",
+    summary:
+      "POST /api/review/fix extracts only [lineStart - 25, lineEnd + 25] and requires structured JSON { startLine, endLine, replacementCode }.",
+    tradeoff:
+      "Prevents full-file LLM rewrites and keeps patches auditable, while scoping fixes to localized defects rather than cross-file refactors.",
+    code: `// src/server.ts — POST /api/review/fix
+const ctxFrom = Math.max(1, reqStart - 25);
+const ctxTo   = Math.min(totalLines, reqEnd + 25);
+updatedLines.splice(startLine - 1, endLine - startLine + 1, ...replacementCode.split(/\\r?\\n/));`,
+  },
+  {
+    id: "vsix",
+    kicker: "03 · Extensions",
+    title: "Zero-Dependency VSIX Theme Extractor",
+    summary:
+      "extractVsixEntryText() in src/server.ts locates the ZIP End-of-Central-Directory record, inflates theme JSON with zlib.inflateRawSync, and strips JSONC comments.",
+    tradeoff:
+      "Loads real Open VSX themes into Monaco with zero external archive dependencies, focusing on themes, grammars, and rule packs.",
+    code: `// src/server.ts — lightweight ZIP EOCD scan
+if (zipBuffer.readUInt32LE(i) === 0x06054b50) { eocdOffset = i; break; }
+if (method === 8) return zlib.inflateRawSync(compressed).toString("utf-8");`,
+  },
+  {
+    id: "runtime",
+    kicker: "04 · Multi-Target Runtime",
+    title: "One Core Across Web, Electron & Native C++",
+    summary:
+      "A single TypeScript server powers the Browser SPA, Electron desktop (dynamic 127.0.0.1 port in electron/main.cjs), and code-oss-extension, alongside native/veriq_native.cpp.",
+    tradeoff:
+      "Enables rapid web and desktop iteration today while preserving a clean path toward native C++ execution.",
+    code: `// electron/main.cjs
+const freePort = Number(process.env.VERIQ_DESKTOP_PORT || "0") || (await allocateFreePort());
+// Serves full Monaco IDE locally with zero proxy/telemetry overhead`,
+  },
+];
+
+export const ROADMAP_ITEMS = [
+  { group: "implemented", name: "Monaco Direct-on-Disk IDE & Git Integration", status: "Working", note: "src/server.ts · src/core/gitEngine.ts" },
+  { group: "implemented", name: "StaticScanner + Offline Rule Evaluator ($0)", status: "Working", note: "src/scanners/staticScanner.ts · mock.ts" },
+  { group: "implemented", name: "Gemini, Claude, NIM & Ollama Multi-Provider", status: "Working", note: "src/providers/* · modelRegistry.ts" },
+  { group: "implemented", name: "±25-Line AI Fix & Deterministic Apply", status: "Working", note: "POST /api/review/fix" },
+  { group: "implemented", name: "CMake / g++ / Python / Node Runner", status: "Working", note: "src/core/buildEngine.ts" },
+  { group: "implemented", name: "Open VSX Themes & instructions.md Rules", status: "Working", note: "src/core/extensions.ts" },
+  { group: "planned", name: "Tree-sitter / AST Dataflow Analysis", status: "Planned", note: "Beyond regex line heuristics in StaticScanner" },
+  { group: "planned", name: "Full C++ Native Engine Parity", status: "In exploration", note: "Expanding native/veriq_native.cpp" },
+  { group: "planned", name: "Code-OSS Fork Packaging & Full LSP Host", status: "In progress", note: "code-oss-fork/ & code-oss-extension/" },
+  { group: "planned", name: "Cross-File Multi-Hunk Refactoring", status: "Planned", note: "Multi-file coordinated patch previews" },
+  { group: "planned", name: "Windows Terminal Edge-Case Fixes", status: "Active Beta fix", note: "Shell parity noted in README.md" },
+  { group: "planned", name: "Headless CI / GitHub Action PR Reviewer", status: "Planned", note: "Automated PR markdown & JSON reports" },
+];
+
+export const CREDITS = [
+  "Apil Bhandari",
+  "Bipan Shrestha",
+  "Biraj Bhusal",
+  "Baivav Dhital",
+];
+
 export const SLIDES_META = [
   { id: 1, kicker: "Title", title: "VERIQ — Introduction", sub: "Agents of Change: Buildathon · DevFest Nepal 2026" },
   { id: 2, kicker: "The Problem", title: "Why Developers Are Losing Control", sub: "Telemetry, token waste, fragmented tools, and black-box rewrites" },
@@ -256,18 +470,18 @@ export const SLIDES_META = [
   { id: 7, kicker: "Live Demo", title: "Live Workbench Walkthrough", sub: "End-to-end review, fix, build, and provider switching" },
   { id: 8, kicker: "Engineering", title: "Key Technical Decisions & Trade-Offs", sub: "Bounded patches, zero-dep VSIX parsing, and shared runtime" },
   { id: 9, kicker: "Roadmap", title: "Implemented Today vs. Future Possibilities", sub: "Honest engineering scope and next milestones" },
-  { id: 10, kicker: "Closing", title: "Veriq — Questions & Repository", sub: "Apil Bhandari & Bipan Shrestha · DevFest Nepal 2026" },
+  { id: 10, kicker: "Closing & Credits", title: "Veriq — Credits & Discussion", sub: "Agents of Change: Buildathon · DevFest Nepal 2026" },
 ];
 
 export const SPEAKER_NOTES = [
-  "Slide 1: Introduce Veriq — selected Top 5 finalist in Agents of Change: Buildathon at DevFest Nepal 2026. Emphasize who we are (Apil Bhandari and Bipan Shrestha) and our core thesis: developers deserve an editor and code reviewer that respects disk ownership, privacy, and token budgets.",
-  "Slide 2: Frame the four concrete pains developers hit daily: default IDE telemetry, burning paid LLM tokens on bugs a compiler or regex rule catches instantly, hopping between 4 separate tools (editor, terminal, linter, chat), and chatbots rewriting entire files unpredictably.",
-  "Slide 3: Present Veriq's answer: a layered workbench built for systems, backend, and full-stack developers. Layer 1 runs real compilers and targets ($0). Layer 2 runs deterministic evaluators and SHA-256 caching ($0). Layer 3 invokes Gemini, Claude, NVIDIA NIM, or local Ollama only where contextual reasoning is needed.",
-  "Slide 4: Walk judges through the real architecture from left/top to bottom: Monaco UI (Web or Electron) talks over localhost HTTP to our Express server (src/server.ts), which coordinates direct-on-disk FS/Build engines, StaticScanner + CacheManager, and the ModelProvider abstraction feeding Gemini or local Ollama.",
-  "Slide 5: Highlight Google Gemini's specific role via @google/genai: structured JSON schema outputs (FINDINGS, TRIAGE, FIX), 4 specialized passes (quality, memory_leak, security, triage) on 12k-token chunks, plus ±25-line surgical fixes—all swappable with Claude, OpenAI-compatible/NIM, Ollama, or Offline Mock.",
-  "Slide 6: Be precise about privacy: no accounts, no Veriq telemetry, secrets stay server-side in .env or settings.json (browser only sees boolean configured status), path traversal and .env reads are blocked, and source leaves localhost only when a user explicitly triggers a cloud model.",
-  "Slide 7: Transition smoothly to the live demonstration. Use the interactive checklist as you demo demo_repo (database.py & server.cpp), apply an offline suggestion, run a ±25-line AI fix, compile, and switch models.",
-  "Slide 8: Show engineering depth: why we chose 3 parallel passes + deduplication over 1 giant prompt, why Ask AI to Fix constrains context to ±25 lines, our zero-dependency ZIP EOCD VSIX theme parser in Node, and sharing one TypeScript core across Web, Electron, Code-OSS extension, plus exploring C++17 in native/veriq_native.cpp.",
-  "Slide 9: Maintain strict honesty: summarize what works end-to-end in Beta today versus realistic next engineering steps—native C++ AST/LSP parity, Tree-sitter dataflow beyond regex, Code-OSS fork packaging, and Windows terminal/CI headless support.",
-  "Slide 10: Close with our guiding principle—review intelligently, spend tokens deliberately, keep control of your code—point judges to the GitHub repository placeholder and open the floor for questions.",
+  "Slide 1: Introduce Veriq — selected Top 5 finalist in Agents of Change: Buildathon at DevFest Nepal 2026. Present the core thesis: developers deserve an editor and code reviewer that respects disk ownership, privacy, and token budgets.",
+  "Slide 2: Click through the four concrete pains developers hit daily: default IDE telemetry, burning paid LLM tokens on bugs a compiler or regex rule catches instantly, hopping between 4 separate tools, and chatbots rewriting entire files unpredictably.",
+  "Slide 3: Present Veriq's 3-layer answer and trigger 'Simulate 3-Layer Pass' live so judges watch Layer 1 ($0 Compiler) -> Layer 2 ($0 StaticScanner) -> Layer 3 (BYO AI) step through sequentially.",
+  "Slide 4: Walk judges through the real architecture and click 'Animate Request Trace' to illuminate the live request path from Monaco UI -> Express -> Filesystem/StaticScanner -> ModelRegistry -> Gemini/Ollama.",
+  "Slide 5: Highlight Google Gemini's specific role via @google/genai and toggle 'JSON Schema Output' to show FINDINGS_JSON_SCHEMA, TRIAGE_JSON_SCHEMA, and FIX_JSON_SCHEMA alongside Claude, NIM, Ollama, and Offline Mock.",
+  "Slide 6: Test the interactive Security & Privacy Probe buttons live to show path traversal blocking, server-side secret isolation, and ±25-line bounded fix context.",
+  "Slide 7: Transition to the live demonstration. Check off the 4 workflow steps or run the embedded Interactive Fix Sandbox right on the slide.",
+  "Slide 8: Click each Engineering Decision card (01–04) to examine the exact trade-off and source implementation in ReviewEngine, POST /api/review/fix, VSIX extraction, and Electron.",
+  "Slide 9: Filter between Implemented Today and Planned Roadmap to clearly distinguish shipped Beta capabilities from upcoming engineering milestones.",
+  "Slide 10: Close with Veriq's principle, credit the full team (Apil Bhandari, Bipan Shrestha, Biraj Bhusal, and Baivav Dhital), share the GitHub repo QR placeholder, and invite questions.",
 ];
