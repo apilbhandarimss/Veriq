@@ -1,290 +1,229 @@
-export const PROBLEM_ITEMS = {
-  telemetry: {
+export const PROBLEM_ITEMS = [
+  {
     id: "telemetry",
-    title: "Default Telemetry & Marketplace Walls",
-    tag: "Privacy loss",
-    conventional: "Proprietary editors transmit usage/crash telemetry by default and gate extensions behind closed marketplaces.",
-    veriqFix: "Zero telemetry endpoints in Veriq, enableTelemetry: false in Code-OSS overrides, and Open VSX support built in.",
-    snippet: `// code-oss-fork/product.override.json
-"enableTelemetry": false,
-"extensionsGallery": {
-  "serviceUrl": "https://open-vsx.org/vscode/gallery"
-}`,
+    struck: "Default telemetry",
+    sub: "Usage & crash beacons on by default",
+    conventional: "Background beacons & closed extension walls",
+    veriq: "enableTelemetry: false + Open VSX",
   },
-  tokens: {
+  {
     id: "tokens",
-    title: "Token Burn on Deterministic Defects",
-    tag: "Wasted spend",
-    conventional: "Sending entire files to paid cloud LLMs just to catch bare excepts, leaked API keys, or unfreed malloc() calls.",
-    veriqFix: "StaticScanner + compiler diagnostics catch deterministic bugs locally in milliseconds for $0 tokens.",
-    snippet: `// src/scanners/staticScanner.ts ($0 tokens)
-Secret Shield      -> AWS / GitHub / Gemini / PEM keys
-C/C++ Memory       -> malloc/free asymmetry & strcpy
-Python Essentials  -> SQLi f-strings & bare except:`,
+    struck: "Token burn",
+    sub: "Cloud LLMs run on obvious lints",
+    conventional: "Whole files billed for leaked keys or bare excepts",
+    veriq: "StaticScanner & compiler run for $0 tokens",
   },
-  fragmented: {
+  {
     id: "fragmented",
-    title: "Fragmented Tooling Loop",
-    tag: "Context switch",
-    conventional: "Developers jump between an editor, separate terminal, manual linter, and browser chat windows to copy-paste snippets.",
-    veriqFix: "Monaco Editor, CMake/g++/Python runner, Git status/diff, and multi-provider review share one Problems panel.",
-    snippet: `// Unified localhost workbench (src/server.ts)
-/api/fs/*       -> direct-on-disk editing
-/api/build/*    -> CMake / g++ / Python / Node runner
-/api/review*    -> static + AI findings in Monaco`,
+    struck: "4-window switching",
+    sub: "Editor, terminal, linter, chat tab",
+    conventional: "Copy-pasting errors back and forth across tools",
+    veriq: "Monaco, build runner, Git & review in one panel",
   },
-  rewrites: {
+  {
     id: "rewrites",
-    title: "Unscoped Black-Box Rewrites",
-    tag: "Low trust",
-    conventional: "Generic chat assistants regenerate entire source files, silently dropping edge cases or altering unrelated functions.",
-    veriqFix: "Ask AI to Fix bounds context to ±25 lines around the diagnostic and replaces only startLine..endLine.",
-    snippet: `// POST /api/review/fix (src/server.ts)
-const ctxFrom = Math.max(1, reqStart - 25);
-const ctxTo   = Math.min(totalLines, reqEnd + 25);
-// Patches only lines [startLine..endLine] on disk`,
+    struck: "Blind file rewrites",
+    sub: "Chatbots regenerate whole modules",
+    conventional: "Unrequested edits drop edge cases silently",
+    veriq: "Ask AI to Fix locks patches to ±25 lines",
   },
-};
+];
 
-export const SOLUTION_LAYERS = {
-  compiler: {
+export const SOLUTION_STEPS = [
+  {
     id: "compiler",
-    title: "Layer 1 · Compilers & Build Targets",
+    num: "01",
+    title: "Real Compilers",
+    sub: "CMake · g++ · Python · Node",
     cost: "$0 tokens",
-    detail: "Auto-discovers CMakeLists.txt, *.cpp, main.py, app.py or veriq.targets.json. Executes real builds and maps file:line:column compiler diagnostics directly into Monaco.",
-    sampleOut: "[Layer 1 · g++ -std=c++20] server.cpp:14:9: warning: unused variable / build status mapped to Problems panel (0 tokens).",
+    trace: "[01] g++ / Python build finished -> file:line diagnostics mapped to Monaco (0 tokens).",
   },
-  static: {
+  {
     id: "static",
-    title: "Layer 2 · Deterministic Evaluators & Cache",
+    num: "02",
+    title: "StaticScanner",
+    sub: "Secrets · Memory · SQLi · SHA-256 Cache",
     cost: "$0 tokens",
-    detail: "Secret Shield, C/C++ Memory & Safety, Python Essentials, JS/TS Strict Guard, custom regex, and instructions.md run locally with SHA-256 hash caching.",
-    sampleOut: "[Layer 2 · StaticScanner] Flagged SQLi f-string in database.py:18 + malloc() leak on early return in server.cpp:22 (0 tokens).",
+    trace: "[02] StaticScanner caught SQLi f-string & malloc() leak from cache (0 tokens).",
   },
-  ai: {
+  {
     id: "ai",
-    title: "Layer 3 · Contextual AI & ±25-Line Fixer",
-    cost: "BYO model",
-    detail: "Only when deeper reasoning is requested: Gemini, Claude, NVIDIA NIM, or local Ollama runs chunked multi-pass reviews, triage, and surgical line-bounded fixes.",
-    sampleOut: "[Layer 3 · Gemini / Ollama] Grouped repo into architectural cohorts, surfaced cross-path logic flaws, patched lines 12–16.",
+    num: "03",
+    title: "BYO AI",
+    sub: "Gemini · Claude · NIM · Ollama",
+    cost: "Your model",
+    trace: "[03] Gemini triaged cohorts & returned a ±25-line patch ready for disk.",
   },
-};
+];
 
 export const ARCH_NODES = {
   ui: {
     id: "ui",
     title: "1. Workbench UI",
-    sub: "Monaco Editor + Electron / Browser",
     files: "src/web/dashboard.ts · electron/main.cjs",
-    summary:
-      "Server-rendered workspace workbench loading Monaco Editor locally from /monaco/vs (zero external CDN). Packaged as a standalone Linux/Windows desktop app via Electron or accessed at localhost:3000.",
-    flows: "Dispatches file edits, build commands, and review triggers over local HTTP to Express; renders Problems diagnostics and inline patches.",
-    snippet: `// electron/main.cjs
+    role: "Local Monaco IDE (/monaco/vs) running in Browser or Electron.",
+    code: `// electron/main.cjs
 const freePort = await allocateFreePort(); // 127.0.0.1
-// Spawns embedded Express server & loads local workbench`,
+// Boots embedded Express server -> loads local Monaco UI`,
   },
   server: {
     id: "server",
-    title: "2. Express API Server",
-    sub: "Local HTTP Router & Security Guards",
+    title: "2. Express Server",
     files: "src/server.ts · src/core/session.ts",
-    summary:
-      "Central local coordinator binding to port 3000 (or dynamic port in Electron). Enforces path traversal checks, protects .env and .git roots, and exposes /api/fs/*, /api/build/*, /api/git/*, /api/extensions/*, and /api/review*.",
-    flows: "Receives UI actions -> validates workspace paths -> orchestrates ReviewEngine, BuildEngine, and GitEngine.",
-    snippet: `// src/server.ts
-POST /api/review       // Full repo or scoped file review
-POST /api/review/file  // Active file live evaluation
-POST /api/review/fix   // Bounded ±25-line patcher`,
+    role: "Port 3000 coordinator enforcing path traversal and .env guards.",
+    code: `// src/server.ts
+POST /api/review       // Full repo or folder
+POST /api/review/file  // Active file evaluation
+POST /api/review/fix   // ±25-line surgical patch`,
   },
   fsbuild: {
     id: "fsbuild",
-    title: "3. Filesystem & Build Engine",
-    sub: "Direct-on-Disk + CMake / g++ / Python / Node",
-    files: "src/core/indexer.ts · src/core/buildEngine.ts · src/core/gitEngine.ts",
-    summary:
-      "Reads and writes workspace files directly on disk. Auto-discovers CMakeLists.txt and veriq.targets.json build targets, parses file:line:column compiler diagnostics, and executes Git staging/diffing.",
-    flows: "CodebaseIndexer ignores node_modules/.git/binaries (>500KB) and splits sources into ~12,000-token chunks.",
-    snippet: `// src/core/indexer.ts
-CodebaseIndexer.computeFileHash(content) // SHA-256
-CodebaseIndexer.createChunks(files, 12000)`,
+    title: "3. FS & Build Engine",
+    files: "indexer.ts · buildEngine.ts · gitEngine.ts",
+    role: "Direct-on-disk edits, 12k-token chunking, CMake/g++/Python runner & Git.",
+    code: `// src/core/indexer.ts
+CodebaseIndexer.computeFileHash(content); // SHA-256
+CodebaseIndexer.createChunks(files, 12000);`,
   },
   engine: {
     id: "engine",
-    title: "4. ReviewEngine & StaticScanner",
-    sub: "0-Token Rules + SHA-256 Findings Cache",
-    files: "src/core/engine.ts · src/scanners/staticScanner.ts · src/core/cache.ts",
-    summary:
-      "Executes deterministic static evaluators first (Secret Shield, C/C++ Memory & Safety, Python Essentials, JS/TS Strict Guard, TODO Tracker, plus custom regex & instructions.md directives) before any LLM call.",
-    flows: "Checks .veriq_cache/findings_cache.json by SHA-256 hash; runs parallel quality, memory_leak, security, and triage passes.",
-    snippet: `// src/core/engine.ts
-const staticHits = StaticScanner.scanFile(relPath, content, instructions);
+    title: "4. ReviewEngine",
+    files: "engine.ts · staticScanner.ts · cache.ts",
+    role: "Runs 0-token rules first, checks SHA-256 cache, then runs 4 parallel passes.",
+    code: `// src/core/engine.ts
+const staticHits = StaticScanner.scanFile(relPath, content);
 await Promise.all([qualityPass, memoryLeakPass, securityPass]);`,
   },
   providers: {
     id: "providers",
-    title: "5. ModelRegistry & Provider Abstraction",
-    sub: "Unified ModelProvider Interface",
-    files: "src/core/modelRegistry.ts · src/providers/base.ts · src/providers/index.ts",
-    summary:
-      "Decouples analysis logic from inference backends. Stores model profiles in .veriq_cache/models.json, injects server-side env keys, and routes requests through getProviderFromProfile().",
-    flows: "Translates ReviewEngine JSON schemas into provider-specific requests and extracts normalized JSON responses.",
-    snippet: `// src/providers/index.ts
-switch (profile.providerType) {
-  case "gemini": return new GeminiProvider(envKey, profile.modelId);
-  case "claude": return new ClaudeProvider(envKey, profile.modelId);
-  case "ollama": return new LocalGemmaProvider(profile.baseUrl, ...);
-}`,
+    title: "5. ModelRegistry",
+    files: "modelRegistry.ts · providers/index.ts",
+    role: "Swaps cloud APIs and local runtimes cleanly behind ModelProvider.",
+    code: `// src/providers/index.ts
+if (type === "gemini") return new GeminiProvider(key, modelId);
+if (type === "ollama") return new LocalGemmaProvider(baseUrl);`,
   },
   runtimes: {
     id: "runtimes",
-    title: "6. Cloud APIs & Local Runtimes",
-    sub: "Gemini · Claude · NVIDIA NIM · Ollama · Mock",
-    files: "src/providers/gemini.ts · claude.ts · local.ts · openaiCompatible.ts",
-    summary:
-      "Supports Google Gemini (@google/genai), Anthropic Claude, OpenAI-compatible endpoints (OpenAI, NVIDIA NIM, LM Studio, vLLM), local Ollama instances, and the zero-network MockProvider.",
-    flows: "Returns structured findings or ±25-line replacement patches back through ReviewEngine to the UI.",
-    snippet: `// src/providers/gemini.ts
+    title: "6. AI Runtimes",
+    files: "gemini.ts · claude.ts · local.ts · mock.ts",
+    role: "Gemini (@google/genai), Claude, NIM/OpenAI, Ollama, or Offline Mock.",
+    code: `// src/providers/gemini.ts
 await ai.models.generateContent({
-  model: this.resolvedModel,
-  config: { responseMimeType: "application/json", responseSchema }
+  model, config: { responseMimeType: "application/json", responseSchema }
 });`,
   },
 };
 
 export const AI_PROVIDERS = {
   gemini: {
-    label: "Google Gemini",
-    badge: "@google/genai · Server-Side",
-    env: "GEMINI_API_KEY",
-    role: "Primary contextual code review, multi-pass triage, architecture synthesis (PROJECT_DESCRIPTION.md), and ±25-line surgical fixes.",
-    details: [
-      "Uses official @google/genai TypeScript SDK in src/providers/gemini.ts",
-      "Converts JSON schemas via toGenAiSchema() with responseMimeType: 'application/json'",
-      "Profiles: gemini-4-hydrogen (general), gemini-3.1-flash-lite (fast lightweight)",
-      "Exponential backoff retries on transient 429/5xx responses; normalized error hints",
+    label: "Gemini",
+    tag: "@google/genai · Server-Side",
+    role: "Primary contextual review, triage synthesis & ±25-line fixes.",
+    bullets: [
+      ["Official SDK", "src/providers/gemini.ts via GEMINI_API_KEY"],
+      ["Strict JSON", "toGenAiSchema() + responseMimeType: application/json"],
+      ["Profiles", "gemini-4-hydrogen · gemini-3.1-flash-lite"],
     ],
-    code: `<span class="tok-kw">const</span> response = <span class="tok-kw">await</span> ai.models.generateContent({
+    code: `<span class="tok-kw">const</span> res = <span class="tok-kw">await</span> ai.models.generateContent({
   model: <span class="tok-str">"gemini-4-hydrogen"</span>,
   contents: userPrompt,
   config: {
-    systemInstruction: systemPrompt,
     responseMimeType: <span class="tok-str">"application/json"</span>,
-    responseSchema: toGenAiSchema(FINDINGS_JSON_SCHEMA),
+    responseSchema: toGenAiSchema(FINDINGS_SCHEMA),
   },
 });`,
-    schemaOutput: `{
+    schema: `{
   <span class="tok-key">"findings"</span>: [{
-    <span class="tok-key">"file"</span>: <span class="tok-str">"src/packages/ui/ui_manager.cpp"</span>,
+    <span class="tok-key">"file"</span>: <span class="tok-str">"ui_manager.cpp"</span>,
     <span class="tok-key">"line_start"</span>: 12, <span class="tok-key">"line_end"</span>: 16,
     <span class="tok-key">"category"</span>: <span class="tok-str">"memory_leak"</span>,
-    <span class="tok-key">"severity"</span>: <span class="tok-str">"critical"</span>,
-    <span class="tok-key">"title"</span>: <span class="tok-str">"Uninitialized access and missing insert"</span>
+    <span class="tok-key">"severity"</span>: <span class="tok-str">"critical"</span>
   }]
 }`,
   },
   claude: {
-    label: "Anthropic Claude",
-    badge: "Messages API · Server-Side",
-    env: "ANTHROPIC_API_KEY",
-    role: "Alternative frontier reasoning agent for precision refactoring and security auditing via Anthropic Messages API.",
-    details: [
-      "Implemented in src/providers/claude.ts using native fetch to /v1/messages",
-      "Default profile: claude-3-5-sonnet-20241022 (configurable via ANTHROPIC_MODEL)",
-      "Appends strict JSON schema constraints to user prompts and parses JSON output",
-      "60s request timeout with retry handling on HTTP 429 / 500 / 529",
+    label: "Claude",
+    tag: "Messages API · Server-Side",
+    role: "Alternative frontier reasoning agent via Anthropic /v1/messages.",
+    bullets: [
+      ["Messages API", "Native fetch in src/providers/claude.ts"],
+      ["Configured Key", "ANTHROPIC_API_KEY · claude-3-5-sonnet"],
+      ["Resilient", "60s timeout + HTTP 429 / 529 retry backoff"],
     ],
     code: `<span class="tok-kw">const</span> resp = <span class="tok-kw">await</span> fetch(<span class="tok-str">"https://api.anthropic.com/v1/messages"</span>, {
   method: <span class="tok-str">"POST"</span>,
-  headers: { <span class="tok-str">"x-api-key"</span>: <span class="tok-kw">this</span>.apiKey, <span class="tok-str">"anthropic-version"</span>: <span class="tok-str">"2023-06-01"</span> },
-  body: JSON.stringify({ model, max_tokens: 4096, system, messages }),
+  headers: { <span class="tok-str">"x-api-key"</span>: <span class="tok-kw">this</span>.apiKey },
+  body: JSON.stringify({ model, system, messages }),
 });`,
-    schemaOutput: `{
+    schema: `{
   <span class="tok-key">"risk_level"</span>: <span class="tok-str">"high"</span>,
   <span class="tok-key">"cohorts"</span>: [{
     <span class="tok-key">"name"</span>: <span class="tok-str">"UI System"</span>,
-    <span class="tok-key">"files"</span>: [<span class="tok-str">"src/packages/ui/ui_manager.cpp"</span>]
-  }],
-  <span class="tok-key">"plain_english_summary"</span>: <span class="tok-str">"..."</span>
+    <span class="tok-key">"files"</span>: [<span class="tok-str">"ui_manager.cpp"</span>]
+  }]
 }`,
   },
   openai: {
-    label: "OpenAI-Compat & NIM",
-    badge: "/v1/chat/completions",
-    env: "OPENAI_API_KEY · NVIDIA_API_KEY",
-    role: "Connects to OpenAI, NVIDIA NIM (integrate.api.nvidia.com/v1), LM Studio, or vLLM using a single standard adapter.",
-    details: [
-      "Implemented in src/providers/openaiCompatible.ts",
-      "Supports custom baseUrl and per-profile envKeyVar in ModelRegistry",
-      "Built-in NVIDIA NIM profile (nvidia/nemotron-3.5-super-vl-120b-a12b)",
-      "Auto-discovers local LM Studio / vLLM models via /api/models/local-discover",
+    label: "NIM / OpenAI",
+    tag: "/v1/chat/completions",
+    role: "One adapter for OpenAI, NVIDIA NIM, LM Studio & vLLM.",
+    bullets: [
+      ["Shared Adapter", "src/providers/openaiCompatible.ts"],
+      ["NVIDIA NIM", "nvidia/nemotron-3.5-super-vl-120b-a12b"],
+      ["Local Discovery", "Scans LM Studio / vLLM models automatically"],
     ],
-    code: `<span class="tok-kw">const</span> endpoint = <span class="tok-str">\`\${baseUrl}/chat/completions\`</span>;
-<span class="tok-com">// Works with OpenAI, NVIDIA NIM, LM Studio, and vLLM</span>
-<span class="tok-kw">const</span> resp = <span class="tok-kw">await</span> fetch(endpoint, {
+    code: `<span class="tok-kw">const</span> resp = <span class="tok-kw">await</span> fetch(<span class="tok-str">\`\${baseUrl}/chat/completions\`</span>, {
   method: <span class="tok-str">"POST"</span>,
   headers: { Authorization: <span class="tok-str">\`Bearer \${apiKey}\`</span> },
   body: JSON.stringify({ model, temperature, messages }),
 });`,
-    schemaOutput: `{
+    schema: `{
   <span class="tok-key">"startLine"</span>: 12,
   <span class="tok-key">"endLine"</span>: 16,
-  <span class="tok-key">"replacementCode"</span>: <span class="tok-str">"const uint32_t id = next_id_++;\\ntexts_.emplace_back(...);"</span>,
-  <span class="tok-key">"explanation"</span>: <span class="tok-str">"Inserted text entry and closed function."</span>
+  <span class="tok-key">"replacementCode"</span>: <span class="tok-str">"texts_.emplace_back(...);"</span>,
+  <span class="tok-key">"explanation"</span>: <span class="tok-str">"Inserted entry &amp; returned handle."</span>
 }`,
   },
   ollama: {
-    label: "Local Ollama",
-    badge: "100% Local Inference",
-    env: "OLLAMA_HOST (default localhost:11434)",
-    role: "Runs private code review and fixes on your own GPU/CPU using open-weight models such as Gemma 2.",
-    details: [
-      "Implemented in src/providers/local.ts (LocalGemmaProvider)",
-      "Calls local /api/generate with format: 'json' and 8192 context window",
-      "Zero external network traffic — code never leaves localhost",
-      "Auto-detects pulled local models via GET /api/tags",
+    label: "Ollama",
+    tag: "100% Local Inference",
+    role: "Private code review & fixes on local hardware using open models.",
+    bullets: [
+      ["Local Endpoint", "POST /api/generate on OLLAMA_HOST (11434)"],
+      ["Zero Egress", "Source code never leaves localhost"],
+      ["Auto-Detect", "Lists pulled tags via GET /api/tags"],
     ],
-    code: `<span class="tok-kw">const</span> resp = <span class="tok-kw">await</span> fetch(<span class="tok-str">\`\${host}/api/generate\`</span>, {
+    code: `<span class="tok-kw">await</span> fetch(<span class="tok-str">\`\${host}/api/generate\`</span>, {
   method: <span class="tok-str">"POST"</span>,
   body: JSON.stringify({
-    model: <span class="tok-str">"gemma2:9b"</span>,
-    format: <span class="tok-str">"json"</span>,
-    stream: <span class="tok-kw">false</span>,
-    options: { temperature: 0.1, num_ctx: 8192 },
+    model: <span class="tok-str">"gemma2:9b"</span>, format: <span class="tok-str">"json"</span>, stream: <span class="tok-kw">false</span>
   }),
 });`,
-    schemaOutput: `<span class="tok-com">// Executed entirely on http://localhost:11434</span>
+    schema: `<span class="tok-com">// Executed entirely on http://localhost:11434</span>
 {
   <span class="tok-key">"findings"</span>: [{
-    <span class="tok-key">"file"</span>: <span class="tok-str">"database.py"</span>,
-    <span class="tok-key">"line_start"</span>: 14,
-    <span class="tok-key">"category"</span>: <span class="tok-str">"security"</span>,
-    <span class="tok-key">"title"</span>: <span class="tok-str">"SQL injection via formatted query"</span>
+    <span class="tok-key">"file"</span>: <span class="tok-str">"database.py"</span>, <span class="tok-key">"line_start"</span>: 14,
+    <span class="tok-key">"category"</span>: <span class="tok-str">"security"</span>
   }]
 }`,
   },
   mock: {
-    label: "Offline Rule Evaluator",
-    badge: "$0 Tokens · Air-Gapped",
-    env: "No API key required",
-    role: "Default boot evaluator combining StaticScanner with deterministic regex/AST-like remediation rules in MockProvider.",
-    details: [
-      "Runs automatically on startup so opening a repo costs $0 tokens",
-      "Detects hardcoded secrets, malloc/free leaks, Python SQLi f-strings, bare except",
-      "Generates deterministic one-click patches for common patterns in buildOfflineFix()",
-      "Produces automated risk triage and file cohort grouping completely offline",
+    label: "Offline ($0)",
+    tag: "Zero-Network Evaluator",
+    role: "Default boot engine combining StaticScanner with deterministic fixes.",
+    bullets: [
+      ["Instant Boot", "Default mock-default profile costs $0 tokens"],
+      ["Deterministic Fix", "buildOfflineFix() patches common patterns"],
+      ["Air-Gapped", "Full Problems panel & triage without API keys"],
     ],
-    code: `<span class="tok-com">// src/providers/mock.ts — deterministic offline remediation</span>
-<span class="tok-kw">if</span> (ext === <span class="tok-str">"py"</span> && /f["']SELECT.*\\{/.test(firstLine)) {
-  <span class="tok-kw">return</span> {
-    startLine, endLine,
-    replacementCode: <span class="tok-str">'cursor.execute("SELECT ...", (param,))'</span>,
-    explanation: <span class="tok-str">"Converted formatted SQL into parameterized query."</span>
-  };
+    code: `<span class="tok-com">// src/providers/mock.ts — $0 offline patch</span>
+<span class="tok-kw">if</span> (ext === <span class="tok-str">"py"</span> &amp;&amp; /f["']SELECT/.test(line)) {
+  <span class="tok-kw">return</span> { startLine, endLine, replacementCode };
 }`,
-    schemaOutput: `<span class="tok-com">// Zero network calls · Deterministic output</span>
-{
+    schema: `{
   <span class="tok-key">"startLine"</span>: 14, <span class="tok-key">"endLine"</span>: 15,
-  <span class="tok-key">"replacementCode"</span>: <span class="tok-str">"cursor.execute(\\"SELECT * FROM users WHERE username = ?\\", (user,))"</span>,
+  <span class="tok-key">"replacementCode"</span>: <span class="tok-str">"cursor.execute(\"SELECT ...\", (user,))"</span>,
   <span class="tok-key">"explanation"</span>: <span class="tok-str">"Parameterized SQL query (0 tokens)."</span>
 }`,
   },
@@ -292,165 +231,114 @@ export const AI_PROVIDERS = {
 
 export const PRIVACY_MODES = {
   offline: {
-    title: "Offline / Local Mode ($0 Tokens, Zero External Calls)",
-    summary:
-      "Default behavior on launch. All editing, static evaluation, compiler runs, and local Ollama inference stay on your machine.",
-    staysLocal: [
-      "Workspace files read/written directly on disk via Express (no cloud upload)",
-      "StaticScanner (Secret Shield, C/C++ Memory, Python, JS/TS) runs in-process",
-      "Findings cache stored locally in .veriq_cache/findings_cache.json (SHA-256 keyed)",
-      "Optional Ollama / LM Studio inference communicates only with localhost",
+    localTitle: "Stays Local",
+    localItems: [
+      ["Direct Disk I/O", "Files stay in your workspace folder"],
+      ["StaticScanner + Compiler", "Runs in-process for $0 tokens"],
+      ["Local Ollama / Cache", ".veriq_cache SHA-256 cache & localhost LLM"],
     ],
-    leavesMachine: [
-      "None for code analysis or editing (0 external LLM requests)",
-      "Optional user-triggered Open VSX search/install fetches extension metadata from open-vsx.org",
+    egressTitle: "Leaves Machine",
+    egressItems: [
+      ["0 External LLM Calls", "Default boot sends zero source code"],
+      ["No IDE Telemetry", "enableTelemetry: false in overrides"],
+      ["Open VSX (Optional)", "Fetched only if you browse themes"],
     ],
-    guardCode: `// code-oss-fork/product.override.json & src/server.ts
-"enableTelemetry": false
-// Initial boot review uses modelId: "mock-default" (Offline Evaluator)
-// Protected files (.env, .pem, id_rsa, .git) blocked by resolveSafeChildPath()`,
   },
   cloud: {
-    title: "Scoped Cloud Mode (User-Triggered Gemini / Claude / NIM)",
-    summary:
-      "External API calls only happen when you explicitly choose a cloud profile and click Review, Live Review, or Ask AI to Fix.",
-    staysLocal: [
-      "API keys stay server-side in .env or .veriq_cache/settings.json — never sent to browser JS",
-      "Unchanged files matching SHA-256 hash in .veriq_cache skip re-sending to LLM",
-      "Secret Shield flags hardcoded keys locally before or alongside review passes",
-      "Ignored directories (node_modules, .git, dist, >500KB files) excluded by CodebaseIndexer",
+    localTitle: "Stays Protected",
+    localItems: [
+      ["Server-Side Keys", ".env keys never reach browser JS"],
+      ["SHA-256 Skip", "Unchanged files aren’t re-sent to LLMs"],
+      ["Ignored Roots", "node_modules, .git, .env, >500KB excluded"],
     ],
-    leavesMachine: [
-      "Full/Folder Review: repository outline + 12k-token chunks of active source files",
-      "Single File Review: active file content + optional instructions.md",
-      "Ask AI to Fix: only a bounded ±25-line context slice around the selected finding",
+    egressTitle: "Sent Only When Triggered",
+    egressItems: [
+      ["Repo / File Review", "12k-token chunks or active file only"],
+      ["Ask AI to Fix", "Strictly ±25 lines around the finding"],
+      ["Your Selected Model", "Gemini, Claude, or NIM endpoint only"],
     ],
-    guardCode: `// src/core/modelRegistry.ts — secrets never leave the Node server
-getEnvStatus() {
-  return knownVars.map(name => ({ name, configured: Boolean(process.env[name]) }));
-}
-// Ask AI to Fix bounds context: ctxFrom = lineStart - 25, ctxTo = lineEnd + 25`,
   },
 };
 
-export const PRIVACY_PROBES = {
-  disk: {
-    label: "Open demo_repo/database.py",
-    verdict: "ALLOWED · Direct Disk Read",
-    tone: "ok",
-    detail: "resolveWorkspaceFolder() & resolveSafeChildPath() permit non-protected project files inside active root.",
-  },
-  env: {
-    label: "Read ../.env or id_rsa",
-    verdict: "BLOCKED · Protected Path",
-    tone: "crit",
-    detail: "Rejected in src/server.ts: '..' traversal, .env*, .pem, id_rsa, .git, and node_modules are explicitly denied.",
-  },
-  key: {
-    label: "Inspect API Key in Browser",
-    verdict: "SERVER-SIDE ONLY · Boolean Flag",
-    tone: "ok",
-    detail: "ModelRegistry.getEnvStatus() returns { name, configured: boolean } — raw API keys never leave Node.",
-  },
-  fix: {
-    label: "Ask AI to Fix (lines 12–16)",
-    verdict: "SCOPED · ±25 Lines Only",
-    tone: "accent",
-    detail: "Only lines [max(1, start-25) .. min(total, end+25)] are sent to the selected provider instead of the whole repo.",
-  },
-};
+export const PRIVACY_PROBES = [
+  { id: "disk", label: "Read file", verdict: "ALLOWED · Workspace disk", tone: "ok" },
+  { id: "env", label: "Read ../.env", verdict: "BLOCKED · Protected root", tone: "crit" },
+  { id: "key", label: "Browser API key", verdict: "SERVER-ONLY · Boolean status", tone: "ok" },
+  { id: "fix", label: "AI Fix request", verdict: "SCOPED · ±25 lines only", tone: "acc" },
+];
 
 export const DEMO_STEPS = [
-  {
-    id: "step-1",
-    title: "01. Open workspace & run $0 Offline Rule Evaluator",
-    detail: "Inspect demo_repo (database.py, config.py, server.cpp) — Secret Shield & C++ leak checks fire immediately at 0 tokens.",
-  },
-  {
-    id: "step-2",
-    title: "02. Apply deterministic fix vs. Ask AI to Fix (±25 lines)",
-    detail: "Patch a finding offline with Apply Suggestion, then trigger Gemini on a logic/memory issue and save directly to disk.",
-  },
-  {
-    id: "step-3",
-    title: "03. Compile target & map diagnostics to Monaco",
-    detail: "Run CMake / g++ / Python target from veriq.targets.json and jump straight to compiler error lines.",
-  },
-  {
-    id: "step-4",
-    title: "04. Switch providers, Open VSX & instructions.md",
-    detail: "Switch between Gemini, NVIDIA NIM, or Ollama in the header; enforce team directives via instructions.md.",
-  },
+  { id: "s1", title: "01. $0 Offline Scan", sub: "Catch SQLi, secrets & C++ leaks instantly" },
+  { id: "s2", title: "02. Surgical Fix", sub: "Offline Apply vs. Gemini ±25-line patch" },
+  { id: "s3", title: "03. Live Compile", sub: "Run g++ / Python -> jump to error line" },
+  { id: "s4", title: "04. Switch & Style", sub: "Swap providers + Open VSX + instructions.md" },
+];
+
+export const DEMO_SHOTS = [
+  { id: "py", label: "Python", src: "../assets/image_134424ce.png", cap: "demo_repo/database.py · Monaco + Problems" },
+  { id: "cpp", label: "C++20", src: "../assets/image_7e52706d.png", cap: "theseusship · C++20 & Lua review" },
+  { id: "cfg", label: "Settings", src: "../assets/image_1f3febeb.png", cap: "Toolchain, Secrets & Open VSX" },
 ];
 
 export const ENGINEERING_DECISIONS = [
   {
     id: "multipass",
-    kicker: "01 · Review Pipeline",
-    title: "Parallel Multi-Pass Analysis + Deduplication",
-    summary:
-      "ReviewEngine runs separate Quality, Memory Leak, and Security passes in parallel (Promise.all) per 12k-token chunk, then deduplicates by file::line::category::title.",
-    tradeoff:
-      "Multi-pass scanning consumes more tokens on full-repo cloud runs—explicitly mitigated via SHA-256 hash caching, Current File scope, and Offline Mode.",
-    code: `// src/core/engine.ts
-const results = await Promise.all([
-  runAnalysisPass(QUALITY_SYSTEM_PROMPT, chunk),
-  runAnalysisPass(MEMORY_LEAK_SYSTEM_PROMPT, chunk),
-  runAnalysisPass(SECURITY_SYSTEM_PROMPT, chunk),
+    title: "Parallel 4-Pass Review",
+    summary: "Quality, memory leak, security, then triage",
+    tag: "engine.ts",
+    tradeoff: "Higher recall via specialized passes; SHA-256 cache prevents duplicate token spend.",
+    code: `await Promise.all([
+  runAnalysisPass(QUALITY_PROMPT, chunk),
+  runAnalysisPass(MEMORY_LEAK_PROMPT, chunk),
+  runAnalysisPass(SECURITY_PROMPT, chunk),
 ]);`,
   },
   {
     id: "bounded",
-    kicker: "02 · Code Remediation",
-    title: "Bounded ±25-Line Fix Context",
-    summary:
-      "POST /api/review/fix extracts only [lineStart - 25, lineEnd + 25] and requires structured JSON { startLine, endLine, replacementCode }.",
-    tradeoff:
-      "Prevents full-file LLM rewrites and keeps patches auditable, while scoping fixes to localized defects rather than cross-file refactors.",
-    code: `// src/server.ts — POST /api/review/fix
-const ctxFrom = Math.max(1, reqStart - 25);
+    title: "±25-Line Fix Context",
+    summary: "Windowed prompt & line-range splice",
+    tag: "server.ts",
+    tradeoff: "Prevents silent whole-file rewrites; trades multi-file refactors for auditable patches.",
+    code: `const ctxFrom = Math.max(1, reqStart - 25);
 const ctxTo   = Math.min(totalLines, reqEnd + 25);
-updatedLines.splice(startLine - 1, endLine - startLine + 1, ...replacementCode.split(/\\r?\\n/));`,
+lines.splice(startLine - 1, endLine - startLine + 1, ...patch);`,
   },
   {
     id: "vsix",
-    kicker: "03 · Extensions",
-    title: "Zero-Dependency VSIX Theme Extractor",
-    summary:
-      "extractVsixEntryText() in src/server.ts locates the ZIP End-of-Central-Directory record, inflates theme JSON with zlib.inflateRawSync, and strips JSONC comments.",
-    tradeoff:
-      "Loads real Open VSX themes into Monaco with zero external archive dependencies, focusing on themes, grammars, and rule packs.",
-    code: `// src/server.ts — lightweight ZIP EOCD scan
-if (zipBuffer.readUInt32LE(i) === 0x06054b50) { eocdOffset = i; break; }
-if (method === 8) return zlib.inflateRawSync(compressed).toString("utf-8");`,
+    title: "Zero-Dep VSIX Parser",
+    summary: "Raw ZIP EOCD + zlib theme extraction",
+    tag: "server.ts",
+    tradeoff: "Zero external archive deps for Open VSX themes; scoped to themes, grammars & rules.",
+    code: `if (zipBuffer.readUInt32LE(i) === 0x06054b50) eocd = i;
+return zlib.inflateRawSync(compressed).toString("utf-8");`,
   },
   {
-    id: "runtime",
-    kicker: "04 · Multi-Target Runtime",
-    title: "One Core Across Web, Electron & Native C++",
-    summary:
-      "A single TypeScript server powers the Browser SPA, Electron desktop (dynamic 127.0.0.1 port in electron/main.cjs), and code-oss-extension, alongside native/veriq_native.cpp.",
-    tradeoff:
-      "Enables rapid web and desktop iteration today while preserving a clean path toward native C++ execution.",
-    code: `// electron/main.cjs
-const freePort = Number(process.env.VERIQ_DESKTOP_PORT || "0") || (await allocateFreePort());
-// Serves full Monaco IDE locally with zero proxy/telemetry overhead`,
+    id: "shared",
+    title: "Shared TypeScript Core",
+    summary: "One server powers Web, Electron & Code-OSS",
+    tag: "main.cjs",
+    tradeoff: "Fast cross-platform iteration today alongside an experimental native C++ path.",
+    code: `const freePort = await allocateFreePort(); // 127.0.0.1
+// Boots local Express workbench inside Electron`,
   },
 ];
 
-export const ROADMAP_ITEMS = [
-  { group: "implemented", name: "Monaco Direct-on-Disk IDE & Git Integration", status: "Working", note: "src/server.ts · src/core/gitEngine.ts" },
-  { group: "implemented", name: "StaticScanner + Offline Rule Evaluator ($0)", status: "Working", note: "src/scanners/staticScanner.ts · mock.ts" },
-  { group: "implemented", name: "Gemini, Claude, NIM & Ollama Multi-Provider", status: "Working", note: "src/providers/* · modelRegistry.ts" },
-  { group: "implemented", name: "±25-Line AI Fix & Deterministic Apply", status: "Working", note: "POST /api/review/fix" },
-  { group: "implemented", name: "CMake / g++ / Python / Node Runner", status: "Working", note: "src/core/buildEngine.ts" },
-  { group: "implemented", name: "Open VSX Themes & instructions.md Rules", status: "Working", note: "src/core/extensions.ts" },
-  { group: "planned", name: "Tree-sitter / AST Dataflow Analysis", status: "Planned", note: "Beyond regex line heuristics in StaticScanner" },
-  { group: "planned", name: "Full C++ Native Engine Parity", status: "In exploration", note: "Expanding native/veriq_native.cpp" },
-  { group: "planned", name: "Code-OSS Fork Packaging & Full LSP Host", status: "In progress", note: "code-oss-fork/ & code-oss-extension/" },
-  { group: "planned", name: "Cross-File Multi-Hunk Refactoring", status: "Planned", note: "Multi-file coordinated patch previews" },
-  { group: "planned", name: "Windows Terminal Edge-Case Fixes", status: "Active Beta fix", note: "Shell parity noted in README.md" },
-  { group: "planned", name: "Headless CI / GitHub Action PR Reviewer", status: "Planned", note: "Automated PR markdown & JSON reports" },
+export const ROADMAP_NOW = [
+  { name: "Monaco Direct-on-Disk IDE + Git", tag: "Working" },
+  { name: "StaticScanner + Offline Evaluator ($0)", tag: "Working" },
+  { name: "Gemini, Claude, NIM & Ollama Switching", tag: "Working" },
+  { name: "±25-Line AI Fix & Offline Apply", tag: "Working" },
+  { name: "CMake / g++ / Python / Node Runner", tag: "Working" },
+  { name: "Open VSX Themes & instructions.md", tag: "Working" },
+];
+
+export const ROADMAP_NEXT = [
+  { name: "Tree-sitter / AST Dataflow Rules", tag: "Planned" },
+  { name: "Native C++ Engine Parity", tag: "Exploring" },
+  { name: "Code-OSS Packaging & LSP Host", tag: "In progress" },
+  { name: "Multi-File Patch Previews", tag: "Planned" },
+  { name: "Windows Terminal Shell Parity", tag: "Active Beta" },
+  { name: "Headless CI / PR Reviewer", tag: "Planned" },
 ];
 
 export const CREDITS = [
@@ -461,27 +349,27 @@ export const CREDITS = [
 ];
 
 export const SLIDES_META = [
-  { id: 1, kicker: "Title", title: "VERIQ — Introduction", sub: "Agents of Change: Buildathon · DevFest Nepal 2026" },
-  { id: 2, kicker: "The Problem", title: "Why Developers Are Losing Control", sub: "Telemetry, token waste, fragmented tools, and black-box rewrites" },
-  { id: 3, kicker: "The Solution", title: "Compiler First. Deterministic Second. AI Last.", sub: "A local-first editor & review workbench built for precision" },
-  { id: 4, kicker: "Architecture", title: "System Architecture & Data Flow", sub: "Interactive map of Veriq's actual runtime modules" },
-  { id: 5, kicker: "AI Integration", title: "Gemini Core & Multi-Provider Abstraction", sub: "Structured schemas, chunked multi-pass reviews, and local models" },
-  { id: 6, kicker: "Control & Privacy", title: "Local-First Workflows & Data Boundaries", sub: "What stays on disk vs. what leaves when you invoke an API" },
-  { id: 7, kicker: "Live Demo", title: "Live Workbench Walkthrough", sub: "End-to-end review, fix, build, and provider switching" },
-  { id: 8, kicker: "Engineering", title: "Key Technical Decisions & Trade-Offs", sub: "Bounded patches, zero-dep VSIX parsing, and shared runtime" },
-  { id: 9, kicker: "Roadmap", title: "Implemented Today vs. Future Possibilities", sub: "Honest engineering scope and next milestones" },
-  { id: 10, kicker: "Closing & Credits", title: "Veriq — Credits & Discussion", sub: "Agents of Change: Buildathon · DevFest Nepal 2026" },
+  { id: 1, kicker: "Veriq", sub: "Agents of Change: Buildathon" },
+  { id: 2, kicker: "The Problem", sub: "Telemetry, token burn & blind rewrites" },
+  { id: 3, kicker: "The Solution", sub: "Compiler first · Rules second · AI last" },
+  { id: 4, kicker: "Architecture", sub: "Local server, scanner & providers" },
+  { id: 5, kicker: "AI Integration", sub: "Gemini core & multi-provider swap" },
+  { id: 6, kicker: "Control & Privacy", sub: "Disk ownership & ±25-line scope" },
+  { id: 7, kicker: "Live Demo", sub: "Inspect, fix, build & switch" },
+  { id: 8, kicker: "Engineering", sub: "Key decisions & trade-offs" },
+  { id: 9, kicker: "Future", sub: "Working today vs. what’s next" },
+  { id: 10, kicker: "Closing & Credits", sub: "DevFest Nepal 2026" },
 ];
 
 export const SPEAKER_NOTES = [
-  "Slide 1: Introduce Veriq — selected Top 5 finalist in Agents of Change: Buildathon at DevFest Nepal 2026. Present the core thesis: developers deserve an editor and code reviewer that respects disk ownership, privacy, and token budgets.",
-  "Slide 2: Click through the four concrete pains developers hit daily: default IDE telemetry, burning paid LLM tokens on bugs a compiler or regex rule catches instantly, hopping between 4 separate tools, and chatbots rewriting entire files unpredictably.",
-  "Slide 3: Present Veriq's 3-layer answer and trigger 'Simulate 3-Layer Pass' live so judges watch Layer 1 ($0 Compiler) -> Layer 2 ($0 StaticScanner) -> Layer 3 (BYO AI) step through sequentially.",
-  "Slide 4: Walk judges through the real architecture and click 'Animate Request Trace' to illuminate the live request path from Monaco UI -> Express -> Filesystem/StaticScanner -> ModelRegistry -> Gemini/Ollama.",
-  "Slide 5: Highlight Google Gemini's specific role via @google/genai and toggle 'JSON Schema Output' to show FINDINGS_JSON_SCHEMA, TRIAGE_JSON_SCHEMA, and FIX_JSON_SCHEMA alongside Claude, NIM, Ollama, and Offline Mock.",
-  "Slide 6: Test the interactive Security & Privacy Probe buttons live to show path traversal blocking, server-side secret isolation, and ±25-line bounded fix context.",
-  "Slide 7: Transition to the live demonstration. Check off the 4 workflow steps or run the embedded Interactive Fix Sandbox right on the slide.",
-  "Slide 8: Click each Engineering Decision card (01–04) to examine the exact trade-off and source implementation in ReviewEngine, POST /api/review/fix, VSIX extraction, and Electron.",
-  "Slide 9: Filter between Implemented Today and Planned Roadmap to clearly distinguish shipped Beta capabilities from upcoming engineering milestones.",
-  "Slide 10: Close with Veriq's principle, credit the full team (Apil Bhandari, Bipan Shrestha, Biraj Bhusal, and Baivav Dhital), share the GitHub repo QR placeholder, and invite questions.",
+  "Slide 1: Introduce Veriq — Top 5 finalist in Agents of Change: Buildathon at DevFest Nepal 2026. Keep the canvas live behind the title and explain our thesis: developers deserve control over source code, tools, and token budgets.",
+  "Slide 2: Toggle between 'Typical AI IDE' and 'With Veriq' to visualize outbound beacons and wasted token burn versus zero telemetry and $0 local scanning. Click any pain point to contrast.",
+  "Slide 3: Walk through the 3-layer workflow and click 'Simulate Pass' so judges watch Compiler ($0) -> StaticScanner ($0) -> BYO AI execute in order.",
+  "Slide 4: Click 'Trace Flow' to animate a request traveling from Monaco UI through Express, Filesystem/StaticScanner, ModelRegistry, and Gemini/Ollama.",
+  "Slide 5: Explain Google Gemini's role via @google/genai structured JSON schemas (toGenAiSchema) and flip between Provider Call and JSON Schema across Claude, NIM, Ollama, and Offline Mock.",
+  "Slide 6: Toggle Offline vs Scoped Cloud, then click the 4 live guard probes to demonstrate .env blocking, server-side key isolation, and ±25-line bounded context.",
+  "Slide 7: Check off the 4 live demo steps while switching to the running Veriq workbench, or demo the interactive Fix Sandbox directly on the slide.",
+  "Slide 8: Click through our 4 core engineering trade-offs — parallel 4-pass analysis + SHA-256 cache, ±25-line patch window, zero-dep VSIX zip parsing, and one shared TypeScript core.",
+  "Slide 9: Clearly separate what ships today in Beta from what is planned next — no inflated claims.",
+  "Slide 10: Thank the judges, present full credits (Apil Bhandari, Bipan Shrestha, Biraj Bhusal, Baivav Dhital), share the GitHub repo QR placeholder, and open for Q&A.",
 ];
