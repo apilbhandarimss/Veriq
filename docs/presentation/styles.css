@@ -1088,7 +1088,7 @@ kbd {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 25;
+  z-index: 42;
   overflow: hidden;
 }
 
@@ -1096,16 +1096,17 @@ kbd {
   position: absolute;
   left: 0;
   top: 0;
-  width: 60px;
+  width: 58px;
   height: 44px;
-  margin: -22px 0 0 -30px;
+  margin: -22px 0 0 -29px;
   will-change: transform;
 }
 
 .crab-svg {
   width: 100%;
   height: 100%;
-  transition: transform 180ms var(--ease-out);
+  display: block;
+  transition: transform 160ms var(--ease-out);
 }
 
 .crab-label {
@@ -1116,8 +1117,8 @@ kbd {
   font-family: var(--font-mono);
   font-size: 9px;
   color: var(--text-secondary);
-  background: rgba(8, 8, 11, 0.78);
-  padding: 1px 5px;
+  background: rgba(8, 8, 11, 0.84);
+  padding: 1px 6px;
   border-radius: 4px;
   white-space: nowrap;
 }
@@ -1141,7 +1142,7 @@ kbd {
 }
 
 .crab.snip .crab-claw {
-  animation: crabSnip 150ms infinite alternate;
+  animation: crabSnip 140ms infinite alternate;
 }
 
 @keyframes crabSnip {
@@ -1150,25 +1151,120 @@ kbd {
 
 .bug {
   position: absolute;
+  left: 0;
+  top: 0;
   width: 26px;
   height: 26px;
   margin: -13px 0 0 -13px;
   color: var(--sev-critical);
-  animation: bugPop 260ms var(--ease-out);
-  filter: drop-shadow(0 0 8px rgba(255, 87, 87, 0.35));
+  animation: bugPop 240ms var(--ease-out);
 }
 
 .bug.squashed {
   color: var(--sev-ok);
   opacity: 0;
   transform: scale(1.9);
-  transition: opacity 380ms var(--ease-out), transform 380ms var(--ease-out), color 160ms;
+  transition: opacity 360ms var(--ease-out), transform 360ms var(--ease-out), color 140ms;
 }
 
 @keyframes bugPop {
   from { transform: scale(0); }
   to { transform: scale(1); }
 }
+
+/* Data Stats Strip */
+.stat-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.stat-cell {
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background: rgba(17, 17, 23, 0.84);
+  padding: 0.9rem 1.05rem;
+}
+
+.stat-num {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: clamp(1.5rem, 2.4vw, 2.15rem);
+  letter-spacing: -0.03em;
+  color: var(--accent);
+  line-height: 1.05;
+}
+
+.stat-lbl {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  margin-top: 0.25rem;
+}
+
+/* See It Work: Whole-Codebase Tree + Copy/Type Live Preview */
+.see-work-grid {
+  display: grid;
+  grid-template-columns: 0.78fr 1.22fr;
+  gap: 1.2rem;
+  align-items: stretch;
+}
+
+.repo-tree {
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  padding: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.repo-file {
+  width: 100%;
+  text-align: left;
+  padding: 0.65rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  transition: border-color 180ms var(--ease-out), background 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+
+.repo-file:hover { border-color: var(--border-strong); transform: translateX(3px); }
+.repo-file.is-selected { border-color: var(--accent); }
+.repo-file.is-scanning { border-color: var(--accent); background: rgba(164, 143, 255, 0.16); }
+.repo-file.is-fixed { border-color: rgba(52, 211, 153, 0.55); background: rgba(52, 211, 153, 0.08); }
+
+.repo-status {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+}
+
+.repo-file.is-scanning .repo-status { color: var(--accent); }
+.repo-file.is-fixed .repo-status { color: var(--sev-ok); }
+.repo-file.has-bug .repo-status { color: var(--sev-critical); }
+
+.live-code-input {
+  width: 100%;
+  min-height: 158px;
+  resize: none;
+  background: #030305;
+  color: #e4e1d8;
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  padding: 0.7rem 0.85rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.55;
+  outline: none;
+}
+
+.live-code-input:focus { border-color: var(--accent); }
 
 /* Animated Live Editor Fix Sequence */
 .editor-sim {
@@ -1268,6 +1364,8 @@ kbd {
   .ai-split,
   .shield-grid,
   .demo-stage,
+  .see-work-grid,
+  .stat-strip,
   .road-cols,
   .closing-grid,
   .credits-grid { grid-template-columns: 1fr; }

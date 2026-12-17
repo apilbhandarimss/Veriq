@@ -1,11 +1,12 @@
 import {
   PROBLEM_ITEMS,
+  SOLUTION_STATS,
   SOLUTION_STEPS,
   ARCH_NODES,
   AI_PROVIDERS,
   PRIVACY_MODES,
   PRIVACY_PROBES,
-  DEMO_STEPS,
+  CODEBASE_FILES,
   DEMO_SHOTS,
   ENGINEERING_DECISIONS,
   ROADMAP_NOW,
@@ -18,10 +19,37 @@ import {
 const TOTAL_SLIDES = 10;
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+const CRAB_SVG_HTML = `
+  <svg class="crab-svg" viewBox="0 0 64 48" aria-hidden="true">
+    <g fill="currentColor" stroke="currentColor">
+      <g class="crab-leg" stroke-width="3" stroke-linecap="round" fill="none">
+        <path d="M16 30L5 36M17 35L8 44M48 30L59 36M47 35L56 44" />
+      </g>
+      <ellipse cx="32" cy="30" rx="19" ry="12" stroke="none" />
+      <g class="crab-claw"><circle cx="10" cy="17" r="7" stroke="none" /></g>
+      <g class="crab-claw"><circle cx="54" cy="17" r="7" stroke="none" /></g>
+      <path d="M18 24L11 20M46 24L53 20" stroke-width="3" />
+      <path d="M27 20V13M37 20V13" stroke-width="2" />
+      <circle cx="27" cy="12" r="3.5" fill="#fff" stroke="none" />
+      <circle cx="37" cy="12" r="3.5" fill="#fff" stroke="none" />
+      <circle cx="27" cy="12" r="1.5" fill="#111" stroke="none" />
+      <circle cx="37" cy="12" r="1.5" fill="#111" stroke="none" />
+    </g>
+  </svg>`;
+
+const BUG_SVG_HTML = `
+  <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+    <g fill="currentColor">
+      <ellipse cx="12" cy="14" rx="5" ry="6.5" />
+      <circle cx="12" cy="6" r="3" />
+    </g>
+    <path d="M3 9l4 3M3 15l4-1M3 21l4-4M21 9l-4 3M21 15l-4-1M21 21l-4-4" stroke="currentColor" stroke-width="1.6" fill="none" />
+  </svg>`;
+
 const state = {
   index: 0,
   problemId: "telemetry",
-  problemMode: "typical", // "typical" | "veriq"
+  problemMode: "typical",
   packetCount: 142,
   solutionLayer: "compiler",
   simulatingPipeline: false,
@@ -30,15 +58,23 @@ const state = {
   provider: "gemini",
   privacyMode: "offline",
   privacyProbe: "disk",
-  demoTab: "sandbox", // Default to Live Fix Demo on Slide 7
+  // Slide 7 ("See It Work") state
+  demoTab: "live", // "live" | "edit" | "preview"
   demoShotId: "py",
-  editorPhase: "bug", // "bug" | "thinking" | "fixing" | "fixed"
+  activeFileId: "server",
+  fileStates: {
+    server: "bug",
+    database: "bug",
+    config: "bug",
+    auth: "bug",
+  },
+  customSnippets: Object.fromEntries(CODEBASE_FILES.map((f) => [f.id, f.bugCode])),
+  editorPhase: "bug", // "bug" | "scanning" | "thinking" | "fixing" | "fixed"
+  scanningFileName: "",
   editorTypedLine: "",
-  editorFixLabel: "Gemini",
-  checkedSteps: new Set(),
   decisionId: "multipass",
   roadmapFilter: "all",
-  crabsOn: !REDUCED_MOTION,
+  crabsOn: true,
   bugsSquashed: 0,
   notesOpen: false,
   overviewOpen: false,
@@ -75,6 +111,10 @@ function pad2(n) {
   return String(n).padStart(2, "0");
 }
 
+function escapeHtml(str) {
+  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
 function buildSlideTemplates() {
   return [
     // Slide 1: Title (NO author names — credits at the end)
@@ -101,18 +141,18 @@ function buildSlideTemplates() {
             <span>Start Presentation</span>
             <span aria-hidden="true">&rarr;</span>
           </button>
-          <button type="button" class="cta-ghost" data-action="jump-arch">How It Works</button>
-          <button type="button" class="cta-ghost" data-action="swarm">Release Crabs</button>
+          <button type="button" class="cta-ghost" data-action="jump-see-work">See It Work</button>
+          <button type="button" class="cta-ghost" data-action="swarm">Drop More Bugs</button>
         </div>
 
         <p class="anim" style="--d:4;font-family:var(--font-mono);font-size:0.78rem;color:var(--text-muted);margin-top:0.25rem;">
-          Tip: click anywhere empty to drop a bug for the crab agents to eat.
+          Click anywhere empty to drop a bug — watch our crab agents eat &amp; fix it.
         </p>
       </div>
     </section>
     `,
 
-    // Slide 2: The Problem
+    // Slide 2: The Problem (Compared against Other Editors)
     `
     <section class="slide" data-slide="1" aria-label="Slide 2: The Problem">
       <canvas class="bg-canvas" id="problem-canvas" aria-hidden="true"></canvas>
@@ -122,7 +162,7 @@ function buildSlideTemplates() {
           <span aria-hidden="true">·</span>
           <span>The Problem</span>
         </div>
-        <h2 class="headline anim" style="--d:1">Why AI coding tools feel frustrating.</h2>
+        <h2 class="headline anim" style="--d:1">Why other editors slow developers down.</h2>
 
         <div class="problem-stage anim" style="--d:2">
           <div class="strikelist" id="problem-list"></div>
@@ -132,7 +172,7 @@ function buildSlideTemplates() {
     </section>
     `,
 
-    // Slide 3: The Solution
+    // Slide 3: The Solution + Verified Numbers
     `
     <section class="slide" data-slide="2" aria-label="Slide 3: The Solution">
       <div class="slide-inner">
@@ -143,9 +183,19 @@ function buildSlideTemplates() {
         </div>
         <h2 class="headline anim" style="--d:1">Run locally first. Use AI only when needed.</h2>
 
-        <div class="pipeline-rail anim" style="--d:2" id="pipeline-rail"></div>
+        <div class="stat-strip anim" style="--d:2">
+          ${SOLUTION_STATS.map(
+            (st) => `
+            <div class="stat-cell">
+              <div class="stat-num">${st.num}</div>
+              <div class="stat-lbl">${st.label}</div>
+            </div>`
+          ).join("")}
+        </div>
 
-        <div class="pipe-live-bar anim" style="--d:3">
+        <div class="pipeline-rail anim" style="--d:3" id="pipeline-rail"></div>
+
+        <div class="pipe-live-bar anim" style="--d:4">
           <span id="pipeline-trace" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
           <button type="button" class="hud-btn accent" id="btn-sim-pipeline">Simulate Pass</button>
         </div>
@@ -169,7 +219,7 @@ function buildSlideTemplates() {
         <h2 class="headline anim" style="--d:1">How the pieces fit together.</h2>
 
         <div class="arch-stage anim" style="--d:2">
-          <div class="arch-diagram" role="group" aria-label="Interactive Veriq architecture diagram">
+          <div class="arch-diagram" role="group" aria-label="Interactive Veriq diagram">
             <div class="arch-row one">
               <button type="button" class="arch-node" data-arch="ui">
                 <strong>1. The Editor</strong>
@@ -191,7 +241,7 @@ function buildSlideTemplates() {
               </button>
               <button type="button" class="arch-node" data-arch="engine">
                 <strong>4. Fast Bug Checker</strong>
-                <span>Free offline rules + skips unchanged files</span>
+                <span>Free offline rules + SHA-256 file cache</span>
               </button>
             </div>
             <div class="flow-track" aria-hidden="true"><div class="flow-line" id="flow-3"></div></div>
@@ -213,7 +263,7 @@ function buildSlideTemplates() {
     </section>
     `,
 
-    // Slide 5: AI Integration
+    // Slide 5: AI Choice
     `
     <section class="slide" data-slide="4" aria-label="Slide 5: AI Choice">
       <div class="slide-inner">
@@ -248,7 +298,7 @@ function buildSlideTemplates() {
             <span>Privacy &amp; Control</span>
           </div>
           <div class="seg-group" role="tablist" aria-label="Compare privacy modes">
-            <button type="button" class="seg-btn" data-privacy="offline" role="tab">Offline Mode (Free)</button>
+            <button type="button" class="seg-btn" data-privacy="offline" role="tab">Offline Mode ($0)</button>
             <button type="button" class="seg-btn" data-privacy="cloud" role="tab">Cloud AI Mode</button>
           </div>
         </div>
@@ -262,36 +312,37 @@ function buildSlideTemplates() {
     </section>
     `,
 
-    // Slide 7: Live Demo (Animated Code Editor Fixing Memory Bug + Crabs)
+    // Slide 7: SEE IT WORK (Whole-codebase scan + Copy/Type Live Preview + Gemini Fix)
     `
-    <section class="slide" data-slide="6" aria-label="Slide 7: Live Demo">
+    <section class="slide" data-slide="6" aria-label="Slide 7: See It Work">
       <div class="slide-inner">
         <div class="controls-bar anim" style="--d:0">
           <div class="kicker">
             <span class="acc">07</span>
             <span aria-hidden="true">·</span>
-            <span>Live Demo</span>
+            <span>See It Work</span>
           </div>
           <div style="display:flex;gap:0.65rem;align-items:center;flex-wrap:wrap;">
-            <div class="seg-group" role="tablist" aria-label="Demo view">
-              <button type="button" class="seg-btn" data-demo-tab="sandbox" role="tab">Live Fix Demo</button>
-              <button type="button" class="seg-btn" data-demo-tab="preview" role="tab">Real Screenshots</button>
+            <div class="seg-group" role="tablist" aria-label="See it work modes">
+              <button type="button" class="seg-btn" data-demo-tab="live" role="tab">Whole-Codebase Fix</button>
+              <button type="button" class="seg-btn" data-demo-tab="edit" role="tab">Copy / Type Code</button>
+              <button type="button" class="seg-btn" data-demo-tab="preview" role="tab">Screenshots</button>
             </div>
-            <button type="button" class="hud-btn" data-action="swarm">Release Crabs</button>
+            <button type="button" class="hud-btn" data-action="swarm">Drop Bugs</button>
           </div>
         </div>
 
-        <h2 class="headline anim" style="--d:1">Watch Gemini fix a memory bug.</h2>
+        <h2 class="headline anim" style="--d:1">Watch AI scan the whole codebase &amp; fix it.</h2>
 
-        <div class="demo-stage anim" style="--d:2">
-          <div class="demo-checks" id="demo-checklist"></div>
+        <div class="see-work-grid anim" style="--d:2">
+          <div class="repo-tree" id="repo-tree"></div>
           <div class="demo-viewer" id="demo-viewer"></div>
         </div>
       </div>
     </section>
     `,
 
-    // Slide 8: Why We Built It This Way
+    // Slide 8: Design Choices
     `
     <section class="slide" data-slide="7" aria-label="Slide 8: Smart Design Choices">
       <div class="slide-inner">
@@ -414,8 +465,8 @@ function renderProblemSection() {
 
   monEl.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;">
-      <div class="seg-group" role="tablist" aria-label="Compare mode">
-        <button type="button" class="seg-btn ${!isVeriq ? "is-active" : ""}" data-prob-mode="typical" role="tab">Typical AI Editor</button>
+      <div class="seg-group" role="tablist" aria-label="Compare editors">
+        <button type="button" class="seg-btn ${!isVeriq ? "is-active" : ""}" data-prob-mode="typical" role="tab">Other Editors</button>
         <button type="button" class="seg-btn ${isVeriq ? "is-active" : ""}" data-prob-mode="veriq" role="tab">With Veriq</button>
       </div>
       <span style="font-family:var(--font-mono);font-size:0.74rem;color:${isVeriq ? "var(--sev-ok)" : "var(--sev-critical)"};">
@@ -426,13 +477,13 @@ function renderProblemSection() {
     <div>
       <div class="packet-big ${isVeriq ? "good" : "bad"}" id="packet-counter">${countText}</div>
       <div style="font-family:var(--font-mono);font-size:0.78rem;color:var(--text-secondary);margin-top:0.25rem;">
-        ${isVeriq ? "Tracking signals sent · $0 basic scans" : "Background pings & unnecessary AI uploads"}
+        ${isVeriq ? "Tracking pings sent · $0 offline scans" : "Telemetry pings & unnecessary whole-file uploads"}
       </div>
     </div>
 
     <div class="swap-in" style="padding-top:0.85rem;border-top:1px solid var(--border-hairline);font-size:0.95rem;">
       <span style="font-family:var(--font-mono);font-size:0.74rem;color:${isVeriq ? "var(--sev-ok)" : "var(--sev-critical)"};display:block;margin-bottom:0.25rem;">
-        ${isVeriq ? "HOW VERIQ HELPS" : "THE PROBLEM"}
+        ${isVeriq ? "HOW VERIQ HELPS" : "OTHER EDITORS"}
       </span>
       <strong>${isVeriq ? active.veriq : active.conventional}</strong>
     </div>
@@ -475,7 +526,7 @@ function runPipelineSimulation() {
         state.simulatingPipeline = false;
         if (btn) btn.textContent = "Simulate Pass";
       }
-    }, idx * 750);
+    }, idx * 700);
   });
 }
 
@@ -526,7 +577,7 @@ function animateArchTrace() {
     });
     renderArchInspector();
     step++;
-    traceTimer = setTimeout(tick, 650);
+    traceTimer = setTimeout(tick, 620);
   };
   tick();
 }
@@ -618,67 +669,128 @@ function renderPrivacyPanel() {
   });
 }
 
-function renderDemoChecklist() {
-  const list = document.getElementById("demo-checklist");
-  if (!list) return;
-  list.innerHTML = DEMO_STEPS.map((s) => {
-    const done = state.checkedSteps.has(s.id);
-    return `
-      <button type="button" class="demo-step ${done ? "is-done" : ""}" data-demo-step="${s.id}">
-        <span class="demo-box" aria-hidden="true">${done ? "✓" : ""}</span>
-        <span>
-          <strong style="display:block;font-size:0.95rem;">${s.title}</strong>
-          <span style="display:block;font-size:0.82rem;color:var(--text-secondary);margin-top:0.1rem;">${s.sub}</span>
-        </span>
-      </button>
-    `;
-  }).join("");
+/* Slide 7: See It Work (Whole-Codebase AI Sweep + Editable Copy/Type Preview) */
+let codebaseTimers = [];
+function clearCodebaseTimers() {
+  codebaseTimers.forEach((t) => clearTimeout(t));
+  codebaseTimers = [];
 }
 
-let editorAnimTimers = [];
-function clearEditorTimers() {
-  editorAnimTimers.forEach((t) => clearTimeout(t));
-  editorAnimTimers = [];
+function inspectTypedCode(text) {
+  if (/AKIA[A-Z0-9]{8,}|password\s*=|api_key\s*=/i.test(text)) return "Secret Shield caught an exposed secret ($0)!";
+  if (/malloc\(|strcpy\(/.test(text) && !/free\(/.test(text)) return "Memory Guard caught an unfreed malloc() ($0)!";
+  if (/f["']SELECT.*\{/i.test(text)) return "Python Guard caught unsafe SQL string ($0)!";
+  if (/catch\s*\([^)]*\)\s*\{\s*(\/\/.*)?\s*\}/.test(text)) return "Quality Guard caught an empty catch block!";
+  return "Clean snippet · 0 static issues ($0)";
 }
 
-function startEditorFixAnimation(label = "Gemini") {
-  clearEditorTimers();
-  state.demoTab = "sandbox";
-  state.editorFixLabel = label;
+function renderRepoTree() {
+  const tree = document.getElementById("repo-tree");
+  if (!tree) return;
 
-  const targetLine = "  free(buf); // Fixed! Memory freed before returning";
-  if (REDUCED_MOTION) {
-    state.editorPhase = "fixed";
-    state.editorTypedLine = targetLine;
-    renderDemoViewer();
-    return;
-  }
+  const fixedCount = Object.values(state.fileStates).filter((v) => v === "fixed").length;
+  tree.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.2rem;">
+      <span class="kicker"><span class="acc">Project Files</span></span>
+      <span style="font-family:var(--font-mono);font-size:0.72rem;color:${fixedCount === 4 ? "var(--sev-ok)" : "var(--text-secondary)"};">
+        ${fixedCount}/4 clean
+      </span>
+    </div>
+    ${CODEBASE_FILES.map((f) => {
+      const st = state.fileStates[f.id];
+      const cls = st === "scanning" ? "is-scanning" : st === "fixed" ? "is-fixed" : "has-bug";
+      const badge = st === "scanning" ? "Scanning..." : st === "fixed" ? "Fixed ✓" : "Bug";
+      const selected = state.activeFileId === f.id ? "is-selected" : "";
+      return `
+        <button type="button" class="repo-file ${cls} ${selected}" data-repo-file="${f.id}">
+          <span>
+            <strong style="display:block;color:var(--text-primary);">${f.name}</strong>
+            <span style="display:block;font-size:0.7rem;color:var(--text-secondary);margin-top:0.1rem;">${st === "fixed" ? "Clean & saved" : f.issue}</span>
+          </span>
+          <span class="repo-status">${badge}</span>
+        </button>
+      `;
+    }).join("")}
+    <div style="margin-top:auto;padding-top:0.5rem;font-family:var(--font-mono);font-size:0.7rem;color:var(--text-muted);">
+      Click any file or run whole-codebase fix &rarr;
+    </div>
+  `;
+}
 
-  // Step 1: Thinking
-  state.editorPhase = "thinking";
+function startWholeCodebaseFix() {
+  clearCodebaseTimers();
+  state.demoTab = "live";
+  state.editorPhase = "scanning";
+  state.fileStates = { server: "bug", database: "bug", config: "bug", auth: "bug" };
+  releaseSwarm(4);
+
+  const order = CODEBASE_FILES.map((f) => f.id);
+  const stepMs = 460;
+
+  // Sweep across every file in the codebase
+  order.forEach((fid, idx) => {
+    codebaseTimers.push(
+      setTimeout(() => {
+        if (idx > 0) state.fileStates[order[idx - 1]] = "bug";
+        state.activeFileId = fid;
+        state.fileStates[fid] = "scanning";
+        state.scanningFileName = CODEBASE_FILES[idx].name;
+        renderRepoTree();
+        renderDemoViewer();
+      }, idx * stepMs)
+    );
+  });
+
+  // Focus on server.cpp and show "Gemini is thinking..."
+  const thinkAt = order.length * stepMs + 120;
+  codebaseTimers.push(
+    setTimeout(() => {
+      state.activeFileId = "server";
+      state.fileStates = { server: "scanning", database: "bug", config: "bug", auth: "bug" };
+      state.editorPhase = "thinking";
+      renderRepoTree();
+      renderDemoViewer();
+    }, thinkAt)
+  );
+
+  // Type out the memory fix line-by-line, then flip all 4 files to fixed!
+  const fixAt = thinkAt + 1150;
+  const targetLine = CODEBASE_FILES[0].typedFixLine;
+  codebaseTimers.push(
+    setTimeout(() => {
+      state.editorPhase = "fixing";
+      let pos = 0;
+      const typeStep = () => {
+        if (pos <= targetLine.length) {
+          state.editorTypedLine = targetLine.slice(0, pos);
+          renderDemoViewer();
+          pos += 3;
+          codebaseTimers.push(setTimeout(typeStep, 28));
+        } else {
+          state.editorPhase = "fixed";
+          state.fileStates = { server: "fixed", database: "fixed", config: "fixed", auth: "fixed" };
+          CODEBASE_FILES.forEach((f) => {
+            state.customSnippets[f.id] = f.fixedCode;
+          });
+          renderRepoTree();
+          renderDemoViewer();
+        }
+      };
+      typeStep();
+    }, fixAt)
+  );
+}
+
+function resetCodebaseDemo() {
+  clearCodebaseTimers();
+  state.editorPhase = "bug";
   state.editorTypedLine = "";
+  state.fileStates = { server: "bug", database: "bug", config: "bug", auth: "bug" };
+  CODEBASE_FILES.forEach((f) => {
+    state.customSnippets[f.id] = f.bugCode;
+  });
+  renderRepoTree();
   renderDemoViewer();
-
-  // Step 2: Typing out memory fix
-  const t1 = setTimeout(() => {
-    state.editorPhase = "fixing";
-    let idx = 0;
-    const typeNext = () => {
-      if (idx <= targetLine.length) {
-        state.editorTypedLine = targetLine.slice(0, idx);
-        renderDemoViewer();
-        idx += 2;
-        editorAnimTimers.push(setTimeout(typeNext, 28));
-      } else {
-        state.editorPhase = "fixed";
-        state.editorTypedLine = targetLine;
-        renderDemoViewer();
-      }
-    };
-    typeNext();
-  }, 1150);
-
-  editorAnimTimers.push(t1);
 }
 
 function renderDemoViewer() {
@@ -717,64 +829,104 @@ function renderDemoViewer() {
     return;
   }
 
-  const phase = state.editorPhase;
-  let bannerHtml = "";
-  let rows = [];
+  const file = CODEBASE_FILES.find((f) => f.id === state.activeFileId) || CODEBASE_FILES[0];
 
-  if (phase === "bug") {
-    bannerHtml = `<span>BUG FOUND · Memory leak in server.cpp (line 13)</span><span>Offline Check</span>`;
-    rows = [
-      [11, "char* buf = (char*)malloc(256);", ""],
-      [12, "if (!ready) {", ""],
-      [13, "  // Bug! Returns early without freeing memory", "bug"],
-      [14, "  return -1;", "bug"],
-      [15, "}", ""],
-    ];
-  } else if (phase === "thinking") {
-    bannerHtml = `<span>${state.editorFixLabel} is thinking<span class="thinking-dots"><i></i><i></i><i></i></span></span><span>Reading lines 11–15</span>`;
-    rows = [
-      [11, "char* buf = (char*)malloc(256);", "scanning"],
-      [12, "if (!ready) {", "scanning"],
-      [13, "  // Analyzing early return memory path...", "scanning"],
-      [14, "  return -1;", "scanning"],
-      [15, "}", "scanning"],
-    ];
-  } else if (phase === "fixing") {
-    bannerHtml = `<span>Fixing memory bug<span class="thinking-dots"><i></i><i></i><i></i></span></span><span>Writing safe patch</span>`;
-    rows = [
-      [11, "char* buf = (char*)malloc(256);", ""],
-      [12, "if (!ready) {", ""],
-      [13, `${state.editorTypedLine}<span class="typing-cursor"></span>`, "typing"],
-      [14, "  return -1;", ""],
-      [15, "}", ""],
-    ];
-  } else {
-    bannerHtml = `<span>FIXED · Memory bug solved by ${state.editorFixLabel}!</span><span>0 leaks · Saved</span>`;
-    rows = [
-      [11, "char* buf = (char*)malloc(256);", ""],
-      [12, "if (!ready) {", ""],
-      [13, "  free(buf); // Fixed! Memory freed before returning", "ok"],
-      [14, "  return -1;", "ok"],
-      [15, "}", ""],
-    ];
+  // Editable Copy / Type live code tab
+  if (state.demoTab === "edit") {
+    const currentCode = state.customSnippets[file.id] ?? file.bugCode;
+    const isFixed = state.fileStates[file.id] === "fixed";
+    const findingMsg = inspectTypedCode(currentCode);
+
+    viewer.innerHTML = `
+      <div class="editor-sim">
+        <div class="demo-viewer-bar">
+          <span>Editable Preview · ${file.name} (Type or paste code!)</span>
+          <button type="button" class="hud-link" id="btn-copy-snippet">Copy Code</button>
+        </div>
+        <div class="editor-status-banner ${isFixed ? "fixed" : "bug"}" id="live-edit-banner">
+          <span>${findingMsg}</span>
+          <span>Live Check</span>
+        </div>
+        <div style="padding:0.85rem;display:flex;flex-direction:column;gap:0.75rem;flex:1;justify-content:space-between;">
+          <textarea class="live-code-input" id="live-code-input" spellcheck="false" aria-label="Editable code preview">${escapeHtml(currentCode)}</textarea>
+          <div style="display:flex;flex-wrap:wrap;gap:0.5rem;">
+            <button type="button" class="hud-btn accent" id="btn-run-codebase-fix">Scan &amp; Fix Whole Codebase</button>
+            <button type="button" class="hud-btn" id="btn-reset-codebase">Reset Files</button>
+          </div>
+        </div>
+      </div>
+    `;
+    return;
   }
 
-  const busy = phase === "thinking" || phase === "fixing";
+  // Whole-Codebase Animated Fix tab
+  const phase = state.editorPhase;
+  const isFixed = state.fileStates[file.id] === "fixed" || phase === "fixed";
+  const busy = phase === "scanning" || phase === "thinking" || phase === "fixing";
+
+  let bannerClass = isFixed ? "fixed" : "bug";
+  let bannerLeft = isFixed ? `FIXED · ${file.name} is clean!` : `4 issues across codebase · Ready to fix`;
+  let bannerRight = isFixed ? "Saved to disk" : "Click below to watch";
+
+  if (phase === "scanning") {
+    bannerClass = "thinking";
+    bannerLeft = `Scanning whole codebase: checking ${state.scanningFileName}<span class="thinking-dots"><i></i><i></i><i></i></span>`;
+    bannerRight = "$0 Offline Rules";
+  } else if (phase === "thinking") {
+    bannerClass = "thinking";
+    bannerLeft = `Gemini is thinking about ${file.name}<span class="thinking-dots"><i></i><i></i><i></i></span>`;
+    bannerRight = "Reading context";
+  } else if (phase === "fixing") {
+    bannerClass = "fixing";
+    bannerLeft = `Fixing memory bug &amp; securing codebase<span class="thinking-dots"><i></i><i></i><i></i></span>`;
+    bannerRight = "Typing safe patch";
+  } else if (phase === "fixed") {
+    bannerClass = "fixed";
+    bannerLeft = `FIXED! All 4 codebase files patched cleanly.`;
+    bannerRight = "0 leaks · Saved";
+  }
+
+  let rows = [];
+  if (phase === "fixing") {
+    rows = [
+      [1, "char* buf = (char*)malloc(256);", ""],
+      [2, "if (!ready) {", ""],
+      [3, `${state.editorTypedLine}<span class="typing-cursor"></span>`, "typing"],
+      [4, "  return -1;", ""],
+      [5, "}", ""],
+    ];
+  } else {
+    const codeText = isFixed ? file.fixedCode : file.bugCode;
+    const rawLines = codeText.split("\n");
+    rows = rawLines.map((line, i) => {
+      let cls = "";
+      if (phase === "scanning" || phase === "thinking") cls = "scanning";
+      else if (isFixed && /Fixed!/i.test(line)) cls = "ok";
+      else if (!isFixed && /Bug:|Exposed|SELECT|Silently|return -1/.test(line)) cls = "bug";
+      return [i + 1, escapeHtml(line), cls];
+    });
+  }
+
   viewer.innerHTML = `
     <div class="editor-sim">
       <div class="demo-viewer-bar">
-        <span>Veriq Editor · server.cpp</span>
-        <span>${phase === "fixed" ? "Saved to disk" : "Problems: " + (phase === "fixed" ? "0" : "1")}</span>
+        <span>Veriq Editor · ${file.name}</span>
+        <button type="button" class="hud-link" id="btn-copy-snippet">Copy Code</button>
       </div>
-      <div class="editor-status-banner ${phase}">${bannerHtml}</div>
-      <div style="padding:0.95rem;display:flex;flex-direction:column;gap:0.9rem;justify-content:space-between;flex:1;">
-        <div style="background:#030305;border:1px solid var(--border-hairline);border-radius:8px;padding:0.65rem 0.45rem;">
+      <div class="editor-status-banner ${bannerClass}">
+        <span>${bannerLeft}</span>
+        <span>${bannerRight}</span>
+      </div>
+      <div style="padding:0.9rem;display:flex;flex-direction:column;gap:0.85rem;justify-content:space-between;flex:1;">
+        <div style="background:#030305;border:1px solid var(--border-hairline);border-radius:8px;padding:0.65rem 0.45rem;min-height:132px;">
           ${rows.map(([n, txt, cls]) => `<div class="diff-row ${cls}"><span>${n}</span><span>${txt}</span></div>`).join("")}
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:0.55rem;">
-          <button type="button" class="hud-btn accent" data-sandbox-fix="Gemini" ${busy ? "disabled" : ""}>Fix Memory Bug with Gemini</button>
-          <button type="button" class="hud-btn" data-sandbox-fix="Offline Rule" ${busy ? "disabled" : ""}>Fix Free (Offline)</button>
-          <button type="button" class="hud-btn" data-sandbox-reset="1">Reset</button>
+          <button type="button" class="hud-btn accent" id="btn-run-codebase-fix" ${busy ? "disabled" : ""}>
+            ${busy ? "AI Working..." : "Scan & Fix Whole Codebase"}
+          </button>
+          <button type="button" class="hud-btn" data-demo-tab="edit" ${busy ? "disabled" : ""}>Edit / Paste Code</button>
+          <button type="button" class="hud-btn" id="btn-reset-codebase">Reset</button>
         </div>
       </div>
     </div>
@@ -868,61 +1020,68 @@ function renderOverview() {
   ).join("");
 }
 
-/* Crab Agents Eating Bugs Overlay */
+/* Crab Agents Eating Bugs Overlay (Visible & active by default) */
 const bugs = [];
 let crabs = [];
 let crabRaf = null;
 
 function spawnBug(x, y) {
-  if (!state.crabsOn || !els.fx || bugs.length >= 8) return;
+  if (!state.crabsOn || !els.fx || bugs.length >= 9) return;
   const el = document.createElement("div");
   el.className = "bug";
-  el.style.left = `${x}px`;
-  el.style.top = `${y}px`;
-  el.innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26"><use href="#bug"/></svg>';
+  el.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+  el.innerHTML = BUG_SVG_HTML;
   els.fx.appendChild(el);
   bugs.push({ el, x, y, claimed: false, gone: false });
 }
 
-function releaseSwarm(count = 6) {
+function releaseSwarm(count = 5) {
   if (!state.crabsOn) toggleCrabs(true);
-  const w = window.innerWidth;
-  const h = window.innerHeight;
+  const w = Math.max(360, window.innerWidth);
+  const h = Math.max(320, window.innerHeight);
   for (let i = 0; i < count; i++) {
-    spawnBug(w * (0.14 + Math.random() * 0.72), h * (0.18 + Math.random() * 0.56));
+    spawnBug(w * (0.15 + Math.random() * 0.7), h * (0.2 + Math.random() * 0.54));
   }
 }
 
 function setupCrabs() {
-  if (!els.fx) return;
+  if (!els.fx) return () => {};
   const roles = [
-    { name: "reviewer", color: "#ff6a3d" },
-    { name: "evaluator", color: "#5eead4" },
-    { name: "fixer", color: "#a48fff" },
+    { name: "reviewer", color: "#ff6a3d", home: 0.25 },
+    { name: "evaluator", color: "#5eead4", home: 0.5 },
+    { name: "fixer", color: "#a48fff", home: 0.75 },
   ];
 
-  crabs = roles.map((r, i) => {
+  const startW = Math.max(360, window.innerWidth);
+  const startH = Math.max(320, window.innerHeight);
+
+  crabs = roles.map((r) => {
     const el = document.createElement("div");
     el.className = "crab";
     el.style.color = r.color;
-    el.innerHTML = `<svg class="crab-svg" viewBox="0 0 64 48"><use href="#crab"/></svg><span class="crab-label">${r.name}</span>`;
+    el.innerHTML = `${CRAB_SVG_HTML}<span class="crab-label">${r.name}</span>`;
     els.fx.appendChild(el);
     return {
       el,
       svg: el.querySelector(".crab-svg"),
-      x: window.innerWidth * (0.28 + i * 0.22),
-      y: window.innerHeight - 72,
-      homeX: 0.28 + i * 0.22,
+      x: startW * r.home,
+      y: startH - 96,
+      home: r.home,
       target: null,
       chompTicks: 0,
     };
   });
 
+  // Immediately drop 3 bugs on startup so crabs are scuttling & fixing right away!
+  releaseSwarm(3);
+
   setInterval(() => {
     if (state.crabsOn && bugs.length < 3 && !document.hidden) {
-      spawnBug(window.innerWidth * (0.12 + Math.random() * 0.76), window.innerHeight * (0.18 + Math.random() * 0.55));
+      const w = Math.max(360, window.innerWidth);
+      const h = Math.max(320, window.innerHeight);
+      spawnBug(w * (0.14 + Math.random() * 0.72), h * (0.18 + Math.random() * 0.56));
     }
-  }, 3400);
+  }, 3000);
 
   function tick(now) {
     if (!state.crabsOn) {
@@ -930,22 +1089,25 @@ function setupCrabs() {
       return;
     }
 
-    const baseLine = window.innerHeight - 72;
+    const w = Math.max(360, window.innerWidth);
+    const h = Math.max(320, window.innerHeight);
+    const patrolY = h - 94;
+
     crabs.forEach((c, idx) => {
       if (!c.target || c.target.gone) {
         c.target = bugs.find((b) => !b.claimed && !b.gone) || null;
         if (c.target) c.target.claimed = true;
       }
 
-      const idleX = window.innerWidth * c.homeX + Math.sin(now / 1200 + idx * 2) * 28;
+      const idleX = w * c.home + Math.sin(now / 1100 + idx * 2.1) * 36;
       const tx = c.target ? c.target.x : idleX;
-      const ty = c.target ? c.target.y + 18 : baseLine;
+      const ty = c.target ? c.target.y + 16 : patrolY;
       const dx = tx - c.x;
       const dy = ty - c.y;
       const dist = Math.hypot(dx, dy);
 
       if (dist > 6) {
-        const speed = c.target ? 3.5 : 1.4;
+        const speed = c.target ? 3.8 : 1.5;
         c.x += (dx / dist) * Math.min(speed, dist);
         c.y += (dy / dist) * Math.min(speed, dist);
         c.el.classList.add("walk");
@@ -956,7 +1118,7 @@ function setupCrabs() {
         if (c.target) {
           c.el.classList.add("snip");
           c.chompTicks++;
-          if (c.chompTicks > 34) {
+          if (c.chompTicks > 28) {
             const eaten = c.target;
             eaten.gone = true;
             eaten.el.classList.add("squashed");
@@ -964,7 +1126,7 @@ function setupCrabs() {
               eaten.el.remove();
               const pos = bugs.indexOf(eaten);
               if (pos !== -1) bugs.splice(pos, 1);
-            }, 380);
+            }, 360);
             c.target = null;
             c.chompTicks = 0;
             state.bugsSquashed += 1;
@@ -980,12 +1142,7 @@ function setupCrabs() {
   }
 
   syncCrabButton();
-  if (state.crabsOn) {
-    els.fx.style.display = "";
-    crabRaf = requestAnimationFrame(tick);
-  } else {
-    els.fx.style.display = "none";
-  }
+  crabRaf = requestAnimationFrame(tick);
 
   return () => {
     if (state.crabsOn && !crabRaf) {
@@ -1015,7 +1172,7 @@ function toggleCrabs(force) {
   if (next && resumeCrabs) resumeCrabs();
 }
 
-/* Slide 1 Particle Lattice Canvas */
+/* Lightweight Slide 1 Particle Canvas (pauses when away from Slide 1) */
 let heroRaf = null;
 function setupHeroCanvas() {
   const canvas = document.getElementById("hero-canvas");
@@ -1025,13 +1182,11 @@ function setupHeroCanvas() {
 
   let w = 0;
   let h = 0;
-  let mx = -999;
-  let my = -999;
   const pts = [];
-  const COUNT = 50;
+  const COUNT = 32;
 
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     w = canvas.clientWidth;
     h = canvas.clientHeight;
     canvas.width = w * dpr;
@@ -1042,19 +1197,15 @@ function setupHeroCanvas() {
         pts.push({
           x: Math.random() * w,
           y: Math.random() * h,
-          vx: (Math.random() - 0.5) * 0.45,
-          vy: (Math.random() - 0.5) * 0.45,
-          r: 1.3 + Math.random() * 1.6,
+          vx: (Math.random() - 0.5) * 0.4,
+          vy: (Math.random() - 0.5) * 0.4,
+          r: 1.4 + Math.random() * 1.4,
         });
       }
     }
   }
 
   window.addEventListener("resize", resize);
-  window.addEventListener("mousemove", (e) => {
-    mx = e.clientX;
-    my = e.clientY;
-  });
 
   function draw() {
     if (state.index !== 0) {
@@ -1070,15 +1221,7 @@ function setupHeroCanvas() {
       if (a.x < 0 || a.x > w) a.vx *= -1;
       if (a.y < 0 || a.y > h) a.vy *= -1;
 
-      const dx = a.x - mx;
-      const dy = a.y - my;
-      const d = Math.hypot(dx, dy);
-      if (d < 150 && d > 1) {
-        a.x += (dx / d) * 0.9;
-        a.y += (dy / d) * 0.9;
-      }
-
-      ctx.fillStyle = "rgba(164, 143, 255, 0.45)";
+      ctx.fillStyle = "rgba(164, 143, 255, 0.42)";
       ctx.beginPath();
       ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
       ctx.fill();
@@ -1086,8 +1229,8 @@ function setupHeroCanvas() {
       for (let j = i + 1; j < pts.length; j++) {
         const b = pts[j];
         const dist = Math.hypot(a.x - b.x, a.y - b.y);
-        if (dist < 145) {
-          ctx.strokeStyle = `rgba(164, 143, 255, ${(1 - dist / 145) * 0.16})`;
+        if (dist < 140) {
+          ctx.strokeStyle = `rgba(164, 143, 255, ${(1 - dist / 140) * 0.14})`;
           ctx.lineWidth = 1;
           ctx.beginPath();
           ctx.moveTo(a.x, a.y);
@@ -1110,7 +1253,7 @@ function setupHeroCanvas() {
   };
 }
 
-/* Slide 2 Packet Stream Canvas */
+/* Lightweight Slide 2 Packet Stream Canvas */
 let probRaf = null;
 let packetTick = 0;
 function setupProblemCanvas() {
@@ -1121,14 +1264,14 @@ function setupProblemCanvas() {
 
   let w = 0;
   let h = 0;
-  const streaks = Array.from({ length: 24 }, () => ({
+  const streaks = Array.from({ length: 18 }, () => ({
     angle: Math.random() * Math.PI * 2,
-    dist: Math.random() * 480,
-    speed: 1.4 + Math.random() * 1.8,
+    dist: Math.random() * 440,
+    speed: 1.5 + Math.random() * 1.6,
   }));
 
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     w = canvas.clientWidth;
     h = canvas.clientHeight;
     canvas.width = w * dpr;
@@ -1150,12 +1293,12 @@ function setupProblemCanvas() {
     if (state.problemMode === "typical") {
       for (const s of streaks) {
         s.dist += s.speed;
-        if (s.dist > 520) s.dist = 30;
+        if (s.dist > 480) s.dist = 30;
         const x1 = cx + Math.cos(s.angle) * s.dist;
         const y1 = cy + Math.sin(s.angle) * s.dist;
-        const x2 = cx + Math.cos(s.angle) * (s.dist + 18);
-        const y2 = cy + Math.sin(s.angle) * (s.dist + 18);
-        ctx.strokeStyle = "rgba(255, 87, 87, 0.25)";
+        const x2 = cx + Math.cos(s.angle) * (s.dist + 16);
+        const y2 = cy + Math.sin(s.angle) * (s.dist + 16);
+        ctx.strokeStyle = "rgba(255, 87, 87, 0.22)";
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.moveTo(x1, y1);
@@ -1174,7 +1317,7 @@ function setupProblemCanvas() {
       ctx.strokeStyle = "rgba(52, 211, 153, 0.22)";
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(cx, cy, 150, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 145, 0, Math.PI * 2);
       ctx.stroke();
     }
     probRaf = requestAnimationFrame(draw);
@@ -1273,7 +1416,7 @@ async function toggleFullscreen() {
       await document.exitFullscreen();
     }
   } catch {
-    // Fullscreen can be blocked in embedded frames
+    // Fullscreen can be blocked inside frames
   }
 }
 
@@ -1298,7 +1441,7 @@ function init() {
   renderArchInspector();
   renderProviderPanel();
   renderPrivacyPanel();
-  renderDemoChecklist();
+  renderRepoTree();
   renderDemoViewer();
   renderEngineering();
   renderRoadmap();
@@ -1306,6 +1449,19 @@ function init() {
   resumeProblemCanvas = setupProblemCanvas();
   resumeCrabs = setupCrabs();
   syncDeckUi();
+
+  els.viewport.addEventListener("input", (e) => {
+    if (e.target.id === "live-code-input") {
+      state.customSnippets[state.activeFileId] = e.target.value;
+      const banner = document.getElementById("live-edit-banner");
+      if (banner) {
+        const msg = inspectTypedCode(e.target.value);
+        const clean = msg.startsWith("Clean");
+        banner.className = `editor-status-banner ${clean ? "fixed" : "bug"}`;
+        banner.firstElementChild.textContent = msg;
+      }
+    }
+  });
 
   els.viewport.addEventListener("click", async (e) => {
     const probBtn = e.target.closest("[data-problem]");
@@ -1367,12 +1523,11 @@ function init() {
       return;
     }
 
-    const stepBtn = e.target.closest("[data-demo-step]");
-    if (stepBtn) {
-      const id = stepBtn.dataset.demoStep;
-      if (state.checkedSteps.has(id)) state.checkedSteps.delete(id);
-      else state.checkedSteps.add(id);
-      renderDemoChecklist();
+    const repoFileBtn = e.target.closest("[data-repo-file]");
+    if (repoFileBtn) {
+      state.activeFileId = repoFileBtn.dataset.repoFile;
+      renderRepoTree();
+      renderDemoViewer();
       return;
     }
 
@@ -1391,17 +1546,36 @@ function init() {
       return;
     }
 
-    const fixBtn = e.target.closest("[data-sandbox-fix]");
-    if (fixBtn) {
-      startEditorFixAnimation(fixBtn.dataset.sandboxFix);
+    if (e.target.closest("#btn-run-codebase-fix")) {
+      startWholeCodebaseFix();
       return;
     }
 
-    if (e.target.closest("[data-sandbox-reset]")) {
-      clearEditorTimers();
-      state.editorPhase = "bug";
-      state.editorTypedLine = "";
-      renderDemoViewer();
+    if (e.target.closest("#btn-reset-codebase")) {
+      resetCodebaseDemo();
+      return;
+    }
+
+    if (e.target.closest("#btn-copy-snippet")) {
+      const btn = document.getElementById("btn-copy-snippet");
+      const file = CODEBASE_FILES.find((f) => f.id === state.activeFileId) || CODEBASE_FILES[0];
+      const txt =
+        state.demoTab === "edit"
+          ? state.customSnippets[file.id]
+          : state.fileStates[file.id] === "fixed"
+          ? file.fixedCode
+          : file.bugCode;
+      try {
+        await navigator.clipboard.writeText(txt);
+        if (btn) {
+          btn.textContent = "Copied!";
+          setTimeout(() => {
+            btn.textContent = "Copy Code";
+          }, 1500);
+        }
+      } catch {
+        if (btn) btn.textContent = "Ready";
+      }
       return;
     }
 
@@ -1423,9 +1597,9 @@ function init() {
     if (actionBtn) {
       const act = actionBtn.dataset.action;
       if (act === "start-deck") goToSlide(1);
-      if (act === "jump-arch") goToSlide(3);
+      if (act === "jump-see-work") goToSlide(6);
       if (act === "restart-deck") goToSlide(0);
-      if (act === "swarm") releaseSwarm(6);
+      if (act === "swarm") releaseSwarm(5);
       return;
     }
 
@@ -1445,8 +1619,8 @@ function init() {
       return;
     }
 
-    // Click empty slide space to drop a bug for the crabs!
-    if (!e.target.closest("button, a, .surface, .packet-monitor, .arch-diagram, .arch-detail, .demo-viewer, .qr-card")) {
+    // Click empty space on any slide to drop a bug right there for the crabs!
+    if (!e.target.closest("button, a, textarea, .surface, .packet-monitor, .arch-diagram, .arch-detail, .demo-viewer, .repo-tree, .qr-card")) {
       spawnBug(e.clientX, e.clientY);
     }
   });

@@ -14,34 +14,6 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
-    <defs>
-      <symbol id="crab" viewBox="0 0 64 48">
-        <g fill="currentColor" stroke="currentColor">
-          <g class="crab-leg" stroke-width="3" stroke-linecap="round" fill="none">
-            <path d="M16 30L5 36M17 35L8 44M48 30L59 36M47 35L56 44" />
-          </g>
-          <ellipse cx="32" cy="30" rx="19" ry="12" stroke="none" />
-          <g class="crab-claw"><circle cx="10" cy="17" r="7" stroke="none" /></g>
-          <g class="crab-claw"><circle cx="54" cy="17" r="7" stroke="none" /></g>
-          <path d="M18 24L11 20M46 24L53 20" stroke-width="3" />
-          <path d="M27 20V13M37 20V13" stroke-width="2" />
-          <circle cx="27" cy="12" r="3.5" fill="#fff" stroke="none" />
-          <circle cx="37" cy="12" r="3.5" fill="#fff" stroke="none" />
-          <circle cx="27" cy="12" r="1.5" fill="#111" stroke="none" />
-          <circle cx="37" cy="12" r="1.5" fill="#111" stroke="none" />
-        </g>
-      </symbol>
-      <symbol id="bug" viewBox="0 0 24 24">
-        <g fill="currentColor">
-          <ellipse cx="12" cy="14" rx="5" ry="6.5" />
-          <circle cx="12" cy="6" r="3" />
-        </g>
-        <path d="M3 9l4 3M3 15l4-1M3 21l4-4M21 9l-4 3M21 15l-4-1M21 21l-4-4" stroke="currentColor" stroke-width="1.6" fill="none" />
-      </symbol>
-    </defs>
-  </svg>
-
   <div class="deck-shell" id="deck-shell">
     <div class="progress-track" aria-hidden="true">
       <div class="progress-fill" id="progress-fill"></div>
@@ -79,8 +51,6 @@
     <main class="stage" id="stage" aria-roledescription="carousel" aria-label="Veriq Keynote Slides">
       <div class="slides-viewport" id="slides-viewport"></div>
     </main>
-
-    <div class="fx-layer" id="fx" aria-hidden="true"></div>
 
     <footer class="bottom-hud" role="navigation" aria-label="Slide navigation">
       <div class="hud-hints">
@@ -154,6 +124,8 @@
       </div>
     </div>
   </div>
+
+  <div class="fx-layer" id="fx" aria-hidden="true"></div>
 
   <script type="module" src="./app.js"></script>
 </body>
