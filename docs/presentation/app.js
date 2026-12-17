@@ -28,7 +28,6 @@ const state = {
   archNode: "engine",
   tracedArchNode: null,
   provider: "gemini",
-  providerView: "config",
   privacyMode: "offline",
   privacyProbe: "disk",
   demoTab: "preview",
@@ -88,22 +87,22 @@ function buildSlideTemplates() {
         <h1 class="hero-brand anim" style="--d:1">VERIQ<span>.</span></h1>
 
         <p class="subhead anim" style="--d:2">
-          The local code editor and reviewer that doesn’t phone home.
+          A free, private code editor that checks your code before AI does.
         </p>
 
         <div class="cta-row anim" style="--d:3">
           <button type="button" class="cta-primary" data-action="start-deck">
-            <span>Start Keynote</span>
+            <span>Start Presentation</span>
             <span aria-hidden="true">&rarr;</span>
           </button>
-          <button type="button" class="cta-ghost" data-action="jump-arch">Architecture</button>
+          <button type="button" class="cta-ghost" data-action="jump-arch">How It Works</button>
           <a href="../" class="cta-ghost">Project Site</a>
         </div>
       </div>
     </section>
     `,
 
-    // Slide 2: The Problem (Kinetic Packet Monitor + Strikelist)
+    // Slide 2: The Problem
     `
     <section class="slide" data-slide="1" aria-label="Slide 2: The Problem">
       <canvas class="bg-canvas" id="problem-canvas" aria-hidden="true"></canvas>
@@ -113,7 +112,7 @@ function buildSlideTemplates() {
           <span aria-hidden="true">·</span>
           <span>The Problem</span>
         </div>
-        <h2 class="headline anim" style="--d:1">Cloud editors take the wheel.</h2>
+        <h2 class="headline anim" style="--d:1">Why AI coding tools feel frustrating.</h2>
 
         <div class="problem-stage anim" style="--d:2">
           <div class="strikelist" id="problem-list"></div>
@@ -123,7 +122,7 @@ function buildSlideTemplates() {
     </section>
     `,
 
-    // Slide 3: The Solution (Animated 3-Step Pipeline)
+    // Slide 3: The Solution
     `
     <section class="slide" data-slide="2" aria-label="Slide 3: The Solution">
       <div class="slide-inner">
@@ -132,7 +131,7 @@ function buildSlideTemplates() {
           <span aria-hidden="true">·</span>
           <span>The Solution</span>
         </div>
-        <h2 class="headline anim" style="--d:1">Compiler first. Rules second. AI last.</h2>
+        <h2 class="headline anim" style="--d:1">Run locally first. Use AI only when needed.</h2>
 
         <div class="pipeline-rail anim" style="--d:2" id="pipeline-rail"></div>
 
@@ -144,56 +143,56 @@ function buildSlideTemplates() {
     </section>
     `,
 
-    // Slide 4: Architecture (Interactive + Animated Flow Pulses)
+    // Slide 4: How It Works (Simple Interactive Map)
     `
-    <section class="slide" data-slide="3" aria-label="Slide 4: Architecture">
+    <section class="slide" data-slide="3" aria-label="Slide 4: How It Works">
       <div class="slide-inner">
         <div class="controls-bar anim" style="--d:0">
           <div class="kicker">
             <span class="acc">04</span>
             <span aria-hidden="true">·</span>
-            <span>Architecture</span>
+            <span>How It Works</span>
           </div>
           <button type="button" class="hud-btn accent" id="btn-trace-arch">Trace Flow</button>
         </div>
 
-        <h2 class="headline anim" style="--d:1">One core. Local disk.</h2>
+        <h2 class="headline anim" style="--d:1">How the pieces fit together.</h2>
 
         <div class="arch-stage anim" style="--d:2">
           <div class="arch-diagram" role="group" aria-label="Interactive Veriq architecture diagram">
             <div class="arch-row one">
               <button type="button" class="arch-node" data-arch="ui">
-                <strong>1. Workbench UI</strong>
-                <span>Monaco /monaco/vs · Browser · Electron</span>
+                <strong>1. The Editor</strong>
+                <span>Write code &amp; click fixes (Browser or Desktop)</span>
               </button>
             </div>
             <div class="flow-track" aria-hidden="true"><div class="flow-line" id="flow-1"></div></div>
             <div class="arch-row one">
               <button type="button" class="arch-node" data-arch="server">
-                <strong>2. Express Server</strong>
-                <span>src/server.ts · Port 3000 · Path &amp; Secret Guards</span>
+                <strong>2. Local Server</strong>
+                <span>Runs on your laptop · Blocks secret files</span>
               </button>
             </div>
             <div class="flow-track" aria-hidden="true"><div class="flow-line" id="flow-2"></div></div>
             <div class="arch-row">
               <button type="button" class="arch-node" data-arch="fsbuild">
-                <strong>3. FS &amp; Build Engine</strong>
-                <span>Indexer · CMake · g++ · Git</span>
+                <strong>3. Files &amp; Code Runner</strong>
+                <span>Opens files · Runs Python, C++, Git</span>
               </button>
               <button type="button" class="arch-node" data-arch="engine">
-                <strong>4. ReviewEngine</strong>
-                <span>StaticScanner · SHA-256 · 4-Pass</span>
+                <strong>4. Fast Bug Checker</strong>
+                <span>Free offline rules + skips unchanged files</span>
               </button>
             </div>
             <div class="flow-track" aria-hidden="true"><div class="flow-line" id="flow-3"></div></div>
             <div class="arch-row">
               <button type="button" class="arch-node" data-arch="providers">
-                <strong>5. ModelRegistry</strong>
-                <span>ModelProvider · profiles</span>
+                <strong>5. AI Switcher</strong>
+                <span>Pick any model · Keys stay hidden</span>
               </button>
               <button type="button" class="arch-node" data-arch="runtimes">
-                <strong>6. AI Runtimes</strong>
-                <span>Gemini · Claude · NIM · Ollama · Mock</span>
+                <strong>6. AI Brain</strong>
+                <span>Gemini · Claude · NIM · Ollama · Offline</span>
               </button>
             </div>
           </div>
@@ -204,26 +203,22 @@ function buildSlideTemplates() {
     </section>
     `,
 
-    // Slide 5: AI Integration (Provider + Schema Switcher)
+    // Slide 5: AI Integration (Plain-English Model Switcher)
     `
-    <section class="slide" data-slide="4" aria-label="Slide 5: AI Integration">
+    <section class="slide" data-slide="4" aria-label="Slide 5: AI Choice">
       <div class="slide-inner">
         <div class="kicker anim" style="--d:0">
           <span class="acc">05</span>
           <span aria-hidden="true">·</span>
-          <span>AI Integration</span>
+          <span>AI Choice</span>
         </div>
-        <h2 class="headline anim" style="--d:1">Gemini core. Any model.</h2>
+        <h2 class="headline anim" style="--d:1">Powered by Gemini. Works with any AI.</h2>
 
         <div class="controls-bar anim" style="--d:2">
-          <div class="seg-group" role="tablist" aria-label="Select AI provider">
+          <div class="seg-group" role="tablist" aria-label="Select AI option">
             ${Object.entries(AI_PROVIDERS)
               .map(([id, p]) => `<button type="button" class="seg-btn" data-provider="${id}" role="tab">${p.label}</button>`)
               .join("")}
-          </div>
-          <div class="seg-group" role="tablist" aria-label="Toggle code or JSON schema">
-            <button type="button" class="seg-btn" data-prov-view="config" role="tab">Provider Call</button>
-            <button type="button" class="seg-btn" data-prov-view="schema" role="tab">JSON Schema</button>
           </div>
         </div>
 
@@ -232,23 +227,23 @@ function buildSlideTemplates() {
     </section>
     `,
 
-    // Slide 6: Developer Control & Privacy (Data Boundary + Live Probes)
+    // Slide 6: Privacy & Control
     `
-    <section class="slide" data-slide="5" aria-label="Slide 6: Developer Control and Privacy">
+    <section class="slide" data-slide="5" aria-label="Slide 6: Privacy and Control">
       <div class="slide-inner">
         <div class="controls-bar anim" style="--d:0">
           <div class="kicker">
             <span class="acc">06</span>
             <span aria-hidden="true">·</span>
-            <span>Control &amp; Privacy</span>
+            <span>Privacy &amp; Control</span>
           </div>
-          <div class="seg-group" role="tablist" aria-label="Data boundary mode">
-            <button type="button" class="seg-btn" data-privacy="offline" role="tab">Offline ($0)</button>
-            <button type="button" class="seg-btn" data-privacy="cloud" role="tab">Scoped Cloud</button>
+          <div class="seg-group" role="tablist" aria-label="Compare privacy modes">
+            <button type="button" class="seg-btn" data-privacy="offline" role="tab">Offline Mode (Free)</button>
+            <button type="button" class="seg-btn" data-privacy="cloud" role="tab">Cloud AI Mode</button>
           </div>
         </div>
 
-        <h2 class="headline anim" style="--d:1">Nothing leaves until you ask.</h2>
+        <h2 class="headline anim" style="--d:1">Your code stays on your laptop.</h2>
 
         <div class="shield-grid anim" style="--d:2" id="shield-grid" aria-live="polite"></div>
 
@@ -257,9 +252,9 @@ function buildSlideTemplates() {
     </section>
     `,
 
-    // Slide 7: Live Demonstration (4 Checks + Visual / Diff Sandbox)
+    // Slide 7: Live Demo
     `
-    <section class="slide" data-slide="6" aria-label="Slide 7: Live Demonstration">
+    <section class="slide" data-slide="6" aria-label="Slide 7: Live Demo">
       <div class="slide-inner">
         <div class="controls-bar anim" style="--d:0">
           <div class="kicker">
@@ -267,13 +262,13 @@ function buildSlideTemplates() {
             <span aria-hidden="true">·</span>
             <span>Live Demo</span>
           </div>
-          <div class="seg-group" role="tablist" aria-label="Demo viewer mode">
+          <div class="seg-group" role="tablist" aria-label="Demo view">
             <button type="button" class="seg-btn" data-demo-tab="preview" role="tab">Screenshots</button>
-            <button type="button" class="seg-btn" data-demo-tab="sandbox" role="tab">Fix Sandbox</button>
+            <button type="button" class="seg-btn" data-demo-tab="sandbox" role="tab">Before &amp; After Fix</button>
           </div>
         </div>
 
-        <h2 class="headline anim" style="--d:1">Inspect. Fix. Build. Switch.</h2>
+        <h2 class="headline anim" style="--d:1">See it in action.</h2>
 
         <div class="demo-stage anim" style="--d:2">
           <div class="demo-checks" id="demo-checklist"></div>
@@ -283,16 +278,16 @@ function buildSlideTemplates() {
     </section>
     `,
 
-    // Slide 8: Engineering Decisions (Sleek Clickable Rows)
+    // Slide 8: Why We Built It This Way
     `
-    <section class="slide" data-slide="7" aria-label="Slide 8: Engineering Decisions">
+    <section class="slide" data-slide="7" aria-label="Slide 8: Smart Design Choices">
       <div class="slide-inner">
         <div class="kicker anim" style="--d:0">
           <span class="acc">08</span>
           <span aria-hidden="true">·</span>
-          <span>Engineering</span>
+          <span>Design Choices</span>
         </div>
-        <h2 class="headline anim" style="--d:1">Built for small patches.</h2>
+        <h2 class="headline anim" style="--d:1">Why we built it this way.</h2>
 
         <div class="eng-rows anim" style="--d:2" id="eng-rows"></div>
 
@@ -301,24 +296,24 @@ function buildSlideTemplates() {
     </section>
     `,
 
-    // Slide 9: Future Possibilities (Now vs Next)
+    // Slide 9: Today & Next
     `
-    <section class="slide" data-slide="8" aria-label="Slide 9: Future Possibilities">
+    <section class="slide" data-slide="8" aria-label="Slide 9: Today and Next">
       <div class="slide-inner">
         <div class="controls-bar anim" style="--d:0">
           <div class="kicker">
             <span class="acc">09</span>
             <span aria-hidden="true">·</span>
-            <span>Future Possibilities</span>
+            <span>Today &amp; Next</span>
           </div>
-          <div class="seg-group" role="tablist" aria-label="Filter roadmap">
+          <div class="seg-group" role="tablist" aria-label="Filter items">
             <button type="button" class="seg-btn" data-roadmap-filter="all" role="tab">All</button>
             <button type="button" class="seg-btn" data-roadmap-filter="now" role="tab">Working Today</button>
-            <button type="button" class="seg-btn" data-roadmap-filter="next" role="tab">What’s Next</button>
+            <button type="button" class="seg-btn" data-roadmap-filter="next" role="tab">Coming Next</button>
           </div>
         </div>
 
-        <h2 class="headline anim" style="--d:1">Working today vs. what’s next.</h2>
+        <h2 class="headline anim" style="--d:1">What works today vs. what’s next.</h2>
 
         <div class="road-cols anim" style="--d:2" id="roadmap-cols"></div>
       </div>
@@ -337,7 +332,7 @@ function buildSlideTemplates() {
           </div>
           <h2 class="hero-brand anim" style="--d:1; margin-top: 0.4rem;">VERIQ<span>.</span></h2>
           <p class="subhead anim" style="--d:2; margin-top: 0.6rem;">
-            Own your code. Spend tokens deliberately.
+            Check locally. Spend AI wisely. Keep control.
           </p>
 
           <div class="anim" style="--d:3; margin-top: 1.4rem;">
@@ -377,7 +372,7 @@ function buildSlideTemplates() {
             <span>QR Placeholder</span>
           </div>
           <div style="font-family:var(--font-mono);font-size:0.78rem;">github.com/apilbhandarimss/Veriq</div>
-          <button type="button" class="hud-btn" id="btn-copy-repo">Copy Repo URL</button>
+          <button type="button" class="hud-btn" id="btn-copy-repo">Copy Repo Link</button>
           <div style="font-size:0.78rem;color:var(--text-muted);">Questions welcome</div>
         </aside>
       </div>
@@ -407,24 +402,24 @@ function renderProblemSection() {
   monEl.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;">
       <div class="seg-group" role="tablist" aria-label="Compare mode">
-        <button type="button" class="seg-btn ${!isVeriq ? "is-active" : ""}" data-prob-mode="typical" role="tab">Typical AI IDE</button>
+        <button type="button" class="seg-btn ${!isVeriq ? "is-active" : ""}" data-prob-mode="typical" role="tab">Typical AI Editor</button>
         <button type="button" class="seg-btn ${isVeriq ? "is-active" : ""}" data-prob-mode="veriq" role="tab">With Veriq</button>
       </div>
       <span style="font-family:var(--font-mono);font-size:0.74rem;color:${isVeriq ? "var(--sev-ok)" : "var(--sev-critical)"};">
-        ${isVeriq ? "LOCAL ONLY" : "OUTBOUND TELEMETRY"}
+        ${isVeriq ? "PRIVATE & LOCAL" : "SENDING DATA OUT"}
       </span>
     </div>
 
     <div>
       <div class="packet-big ${isVeriq ? "good" : "bad"}" id="packet-counter">${countText}</div>
       <div style="font-family:var(--font-mono);font-size:0.78rem;color:var(--text-secondary);margin-top:0.25rem;">
-        ${isVeriq ? "Outbound telemetry packets · $0 static checks" : "Outbound beacons & cloud lint payloads"}
+        ${isVeriq ? "Tracking signals sent · $0 basic scans" : "Background pings & unnecessary AI uploads"}
       </div>
     </div>
 
     <div class="swap-in" style="padding-top:0.85rem;border-top:1px solid var(--border-hairline);font-size:0.95rem;">
       <span style="font-family:var(--font-mono);font-size:0.74rem;color:${isVeriq ? "var(--sev-ok)" : "var(--sev-critical)"};display:block;margin-bottom:0.25rem;">
-        ${isVeriq ? "VERIQ" : "CONVENTIONAL"}
+        ${isVeriq ? "HOW VERIQ HELPS" : "THE PROBLEM"}
       </span>
       <strong>${isVeriq ? active.veriq : active.conventional}</strong>
     </div>
@@ -442,7 +437,7 @@ function renderSolutionSection() {
       <div>
         <div class="pipe-num">${s.num}</div>
         <h3 style="margin-top:0.35rem;">${s.title}</h3>
-        <p style="font-size:0.88rem;color:var(--text-secondary);margin-top:0.35rem;">${s.sub}</p>
+        <p style="font-size:0.9rem;color:var(--text-secondary);margin-top:0.35rem;">${s.sub}</p>
       </div>
       <div class="pipe-cost">${s.cost}</div>
     </button>
@@ -467,7 +462,7 @@ function runPipelineSimulation() {
         state.simulatingPipeline = false;
         if (btn) btn.textContent = "Simulate Pass";
       }
-    }, idx * 700);
+    }, idx * 750);
   });
 }
 
@@ -477,11 +472,14 @@ function renderArchInspector() {
   const node = ARCH_NODES[state.archNode] || ARCH_NODES.engine;
   detail.innerHTML = `
     <div class="swap-in">
-      <div class="kicker"><span class="acc">${node.files}</span></div>
-      <h3 style="font-family:var(--font-display);font-size:1.35rem;font-weight:800;margin-top:0.45rem;">${node.title}</h3>
-      <p style="font-size:0.94rem;color:var(--text-secondary);margin-top:0.45rem;">${node.role}</p>
+      <div class="kicker"><span class="acc">${node.where}</span></div>
+      <h3 style="font-family:var(--font-display);font-size:1.45rem;font-weight:800;margin-top:0.45rem;">${node.title}</h3>
+      <p style="font-size:1rem;color:var(--text-primary);margin-top:0.55rem;line-height:1.5;">${node.role}</p>
     </div>
-    <pre class="code-box swap-in">${node.code}</pre>
+    <div class="swap-in" style="padding:1rem 1.15rem;border-radius:10px;background:var(--bg-elevated);border:1px solid var(--border-hairline);font-size:0.9rem;color:var(--text-secondary);">
+      <strong style="display:block;color:var(--accent);font-family:var(--font-mono);font-size:0.75rem;margin-bottom:0.25rem;">IN PLAIN WORDS</strong>
+      ${node.example}
+    </div>
   `;
 
   document.querySelectorAll("[data-arch]").forEach((btn) => {
@@ -515,7 +513,7 @@ function animateArchTrace() {
     });
     renderArchInspector();
     step++;
-    traceTimer = setTimeout(tick, 620);
+    traceTimer = setTimeout(tick, 650);
   };
   tick();
 }
@@ -524,15 +522,13 @@ function renderProviderPanel() {
   const el = document.getElementById("provider-panel");
   if (!el) return;
   const p = AI_PROVIDERS[state.provider] || AI_PROVIDERS.gemini;
-  const codeText = state.providerView === "schema" ? p.schema : p.code;
-  const codeLabel = state.providerView === "schema" ? "JSON Schema Output" : "Provider Adapter";
 
   el.innerHTML = `
     <article class="surface swap-in">
       <div>
         <div class="kicker"><span class="acc">${p.tag}</span></div>
         <h3 style="font-family:var(--font-display);font-size:1.55rem;font-weight:800;margin-top:0.35rem;">${p.label}</h3>
-        <p style="font-size:0.94rem;color:var(--text-secondary);margin-top:0.35rem;">${p.role}</p>
+        <p style="font-size:0.96rem;color:var(--text-secondary);margin-top:0.35rem;">${p.role}</p>
       </div>
       <ul class="bullet-minimal">
         ${p.bullets.map(([head, detail]) => `<li><strong>${head}</strong><span>${detail}</span></li>`).join("")}
@@ -540,18 +536,18 @@ function renderProviderPanel() {
     </article>
 
     <article class="surface swap-in">
-      <div class="kicker"><span>${codeLabel}</span></div>
-      <pre class="code-box">${codeText}</pre>
+      <div>
+        <div class="kicker"><span>${p.previewTitle}</span></div>
+        <h3 style="font-family:var(--font-display);font-size:1.25rem;font-weight:800;margin-top:0.35rem;">Simple Summary Card</h3>
+      </div>
+      <ul class="bullet-minimal">
+        ${p.previewLines.map(([label, val]) => `<li><strong>${label}</strong><span style="font-size:0.86rem;color:var(--text-primary);">${val}</span></li>`).join("")}
+      </ul>
     </article>
   `;
 
   document.querySelectorAll("[data-provider]").forEach((btn) => {
     const active = btn.dataset.provider === state.provider;
-    btn.classList.toggle("is-active", active);
-    btn.setAttribute("aria-selected", String(active));
-  });
-  document.querySelectorAll("[data-prov-view]").forEach((btn) => {
-    const active = btn.dataset.provView === state.providerView;
     btn.classList.toggle("is-active", active);
     btn.setAttribute("aria-selected", String(active));
   });
@@ -592,12 +588,12 @@ function renderPrivacyPanel() {
       : "var(--sev-ok)";
 
   probeBar.innerHTML = `
-    <div class="seg-group" role="group" aria-label="Security guard probes">
+    <div class="seg-group" role="group" aria-label="Try privacy checks">
       ${PRIVACY_PROBES.map(
         (p) => `<button type="button" class="seg-btn ${p.id === state.privacyProbe ? "is-active" : ""}" data-probe="${p.id}">${p.label}</button>`
       ).join("")}
     </div>
-    <div style="font-family:var(--font-mono);font-size:0.84rem;color:${toneColor};font-weight:600;">
+    <div style="font-family:var(--font-mono);font-size:0.86rem;color:${toneColor};font-weight:600;">
       ${activeProbe.verdict}
     </div>
   `;
@@ -619,7 +615,7 @@ function renderDemoChecklist() {
         <span class="demo-box" aria-hidden="true">${done ? "✓" : ""}</span>
         <span>
           <strong style="display:block;font-size:0.95rem;">${s.title}</strong>
-          <span style="display:block;font-size:0.8rem;color:var(--text-secondary);margin-top:0.1rem;">${s.sub}</span>
+          <span style="display:block;font-size:0.82rem;color:var(--text-secondary);margin-top:0.1rem;">${s.sub}</span>
         </span>
       </button>
     `;
@@ -656,7 +652,7 @@ function renderDemoViewer() {
         onerror="this.style.display='none';this.nextElementSibling.style.display='grid'"
       />
       <div style="display:none;place-items:center;height:320px;font-family:var(--font-mono);font-size:0.8rem;color:var(--text-muted);">
-        Asset · ${shot.src}
+        Preview · ${shot.src}
       </div>
     `;
     return;
@@ -665,41 +661,37 @@ function renderDemoViewer() {
   const fixed = state.demoFixState !== "bug";
   const rows = fixed
     ? [
-        [10, "ComponentHandle UIManager::create_text(TextDesc desc) {", ""],
-        [11, "  if (desc.content.empty()) return ComponentHandle{0};", ""],
-        [12, "  const uint32_t id = next_id_++;", "ok"],
-        [13, "  texts_.emplace_back(id, std::move(desc));", "ok"],
-        [14, "  return ComponentHandle{id};", "ok"],
-        [15, "}", "ok"],
+        [10, "def find_user(username):", ""],
+        [11, "  # Fixed! Safe parameterized database query", "ok"],
+        [12, '  cursor.execute("SELECT * FROM users WHERE name = ?", (username,))', "ok"],
+        [13, "  return cursor.fetchone()", "ok"],
       ]
     : [
-        [10, "ComponentHandle UIManager::create_text(TextDesc desc) {", ""],
-        [11, "  if (desc.content.empty()) return ComponentHandle{0};", ""],
-        [12, "  if (raw_data[0] == 0) { // uninitialized symbol", "bug"],
-        [13, "    return ComponentHandle{0};", "bug"],
-        [14, "  }", "bug"],
-        [15, "  return ComponentHandle{next_id_}; // never inserted", "bug"],
+        [10, "def find_user(username):", ""],
+        [11, "  # Bug! User input glued directly into SQL (security risk)", "bug"],
+        [12, '  query = f"SELECT * FROM users WHERE name = \'{username}\'"', "bug"],
+        [13, "  return cursor.execute(query).fetchone()", "bug"],
       ];
 
   const barText =
     state.demoFixState === "offline"
-      ? "PATCHED · Deterministic Apply ($0 tokens)"
+      ? "FIXED FOR FREE · Offline rule patched lines 11–13"
       : state.demoFixState === "ai"
-      ? "PATCHED · Gemini ±25-line slice"
-      : "CRITICAL · Line 12–15 memory defect";
+      ? "FIXED WITH GEMINI · Only changed lines 11–13"
+      : "BUG FOUND · Unsafe SQL query on line 12";
 
   viewer.innerHTML = `
     <div class="demo-viewer-bar">
       <span style="color:${fixed ? "var(--sev-ok)" : "var(--sev-critical)"};">${barText}</span>
-      <span>ui_manager.cpp</span>
+      <span>database.py</span>
     </div>
-    <div style="padding:0.9rem;display:flex;flex-direction:column;gap:0.85rem;justify-content:space-between;flex:1;">
-      <div style="background:var(--bg-code);border:1px solid var(--border-hairline);border-radius:8px;padding:0.55rem 0.4rem;">
+    <div style="padding:1rem;display:flex;flex-direction:column;gap:0.9rem;justify-content:space-between;flex:1;">
+      <div style="background:var(--bg-code);border:1px solid var(--border-hairline);border-radius:8px;padding:0.75rem 0.5rem;">
         ${rows.map(([n, txt, cls]) => `<div class="diff-row ${cls}"><span>${n}</span><span>${txt}</span></div>`).join("")}
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:0.5rem;">
-        <button type="button" class="hud-btn" data-sandbox-fix="offline">Apply ($0)</button>
-        <button type="button" class="hud-btn accent" data-sandbox-fix="ai">Gemini Fix (±25 lines)</button>
+      <div style="display:flex;flex-wrap:wrap;gap:0.55rem;">
+        <button type="button" class="hud-btn" data-sandbox-fix="offline">Fix Free (Offline)</button>
+        <button type="button" class="hud-btn accent" data-sandbox-fix="ai">Fix with Gemini</button>
         <button type="button" class="hud-btn" data-sandbox-fix="bug">Reset</button>
       </div>
     </div>
@@ -715,7 +707,7 @@ function renderEngineering() {
     (d) => `
     <button type="button" class="eng-row ${d.id === state.decisionId ? "is-active" : ""}" data-decision="${d.id}">
       <strong>${d.title}</strong>
-      <span style="color:var(--text-secondary);font-size:0.92rem;">${d.summary}</span>
+      <span style="color:var(--text-secondary);font-size:0.94rem;">${d.summary}</span>
       <span class="tag">${d.tag}</span>
     </button>
   `
@@ -724,10 +716,13 @@ function renderEngineering() {
   const active = ENGINEERING_DECISIONS.find((d) => d.id === state.decisionId) || ENGINEERING_DECISIONS[0];
   insp.innerHTML = `
     <div class="surface swap-in">
-      <div class="kicker"><span class="acc">Trade-Off</span></div>
-      <p style="font-size:0.96rem;color:var(--text-primary);">${active.tradeoff}</p>
+      <div class="kicker"><span class="acc">Why It Matters</span></div>
+      <p style="font-size:0.96rem;color:var(--text-primary);">${active.why}</p>
     </div>
-    <pre class="code-box swap-in">${active.code}</pre>
+    <div class="surface swap-in">
+      <div class="kicker"><span>How It Looks</span></div>
+      <p style="font-family:var(--font-mono);font-size:0.84rem;color:var(--text-secondary);">${active.example}</p>
+    </div>
   `;
 }
 
@@ -753,7 +748,7 @@ function renderRoadmap() {
   if (showNext) {
     blocks.push(`
       <article class="surface swap-in">
-        <div class="kicker"><span style="color:var(--sev-warn);font-weight:600;">What’s Next</span></div>
+        <div class="kicker"><span style="color:var(--sev-warn);font-weight:600;">Coming Next</span></div>
         <ul class="road-list">
           ${ROADMAP_NEXT.map((r) => `<li><span>${r.name}</span><span style="color:var(--sev-warn);">${r.tag}</span></li>`).join("")}
         </ul>
@@ -1127,13 +1122,6 @@ function init() {
       return;
     }
 
-    const provViewBtn = e.target.closest("[data-prov-view]");
-    if (provViewBtn) {
-      state.providerView = provViewBtn.dataset.provView;
-      renderProviderPanel();
-      return;
-    }
-
     const privBtn = e.target.closest("[data-privacy]");
     if (privBtn) {
       state.privacyMode = privBtn.dataset.privacy;
@@ -1209,7 +1197,7 @@ function init() {
         if (btn) {
           btn.textContent = "Copied URL";
           setTimeout(() => {
-            btn.textContent = "Copy Repo URL";
+            btn.textContent = "Copy Repo Link";
           }, 1800);
         }
       } catch {
