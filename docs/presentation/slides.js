@@ -275,6 +275,111 @@ export const DEMO_SHOTS = [
   { id: "cfg", label: "Settings", src: "../assets/image_1f3febeb.png", cap: "Manage AI keys, tools, and themes in one screen" },
 ];
 
+export const EXTENSIONS_SLIDE_DATA = {
+  tabs: [
+    { id: "extensions", label: "Custom Extensions" },
+    { id: "instructions", label: "instructions.md" },
+    { id: "features", label: "More Features" },
+  ],
+  extensions: {
+    title: "Built-in shields + your own extensions",
+    sub: "Turn analyzers on/off, write custom regex rules, or pull VS Code themes from Open VSX.",
+    bullets: [
+      ["Built-In Analyzers ($0)", "Secret Shield, C/C++ Memory, Python Essentials, JS/TS Guard & TODO Tracker"],
+      ["Custom Rule Extensions", "Add your own regex pattern, severity, explanation, and 1-click fix right in Settings"],
+      ["Open VSX Marketplace", "Search and install open-source themes, grammars & tools with zero lock-in"],
+    ],
+    themes: [
+      { id: "obsidian", label: "Veriq Obsidian", accent: "#a48fff", bg: "#0d0d14", sample: "default dark workbench" },
+      { id: "tokyo", label: "Tokyo Night (Open VSX)", accent: "#7aa2f7", bg: "#1a1b26", sample: "loaded via zero-dep VSIX" },
+      { id: "emerald", label: "Forest Mint (Open VSX)", accent: "#34d399", bg: "#0b1412", sample: "custom team theme" },
+    ],
+    sampleRule: {
+      name: "Custom Rule: No Debug Console Logs",
+      pattern: "console\\.log\\(",
+      severity: "LOW · quality",
+      fix: "Replace with structured logger.info(...) for $0",
+    },
+  },
+  instructions: {
+    title: "Team rules in one simple instructions.md file",
+    sub: "Drop instructions.md in your repo root—both $0 offline rules and AI read it before reviewing.",
+    bullets: [
+      ["Plain-English Guidelines", "Write architectural notes (e.g., RAII in C++, context managers in Python)"],
+      ["Executable Rule Lines", "Lines like forbid: or avoid: turn into instant $0 automatic checks"],
+      ["Shared Across Team & AI", "Works in Offline Mode, Gemini, Claude, and Ollama alike"],
+    ],
+    rules: [
+      {
+        id: "malloc",
+        level: "avoid",
+        bad: "malloc(",
+        good: "std::vector<char> buffer",
+        note: "Avoid raw malloc() in C++ code; use RAII containers instead",
+        caught: "char* buf = (char*)malloc(256);",
+      },
+      {
+        id: "select",
+        level: "forbid",
+        bad: "SELECT * FROM",
+        good: "SELECT id, username FROM",
+        note: "Avoid wildcard SELECT * queries; list explicit columns",
+        caught: "SELECT * FROM users WHERE name = ?",
+      },
+      {
+        id: "except",
+        level: "warn",
+        bad: "except:",
+        good: "except sqlite3.Error as err:",
+        note: "Never use bare except clauses in Python",
+        caught: "except:\n  pass",
+      },
+      {
+        id: "print",
+        level: "warn",
+        bad: "print(",
+        good: "logger.info(",
+        note: "Prefer structured logging over print() calls",
+        caught: 'print("connected user:", user_id)',
+      },
+    ],
+  },
+  features: {
+    title: "Everything else built right in",
+    sub: "No switching between four windows to code, build, commit, and ship.",
+    cards: [
+      {
+        id: "runner",
+        name: "Auto Build & Run",
+        tag: "CMake · C++ · Python · Node",
+        summary: "Auto-discovers CMakeLists.txt, *.cpp, main.py, app.py, or custom targets in veriq.targets.json.",
+        example: "Run -> catches compiler file:line:col error -> jumps straight to line in Monaco",
+      },
+      {
+        id: "git",
+        name: "Built-In Git Panel",
+        tag: "Stage · Diff · Commit · Push",
+        summary: "Review changed files, inspect diffs, stage hunks, commit, and push without leaving Veriq.",
+        example: "git status + inline diff + 1-click commit right from the left sidebar",
+      },
+      {
+        id: "terminal",
+        name: "Terminal & Live Preview",
+        tag: "Sandboxed · Web Preview",
+        summary: "Run workspace commands with your Settings env vars injected, plus live web preview for frontend apps.",
+        example: "API keys from Settings stay available to builds without leaking to the browser",
+      },
+      {
+        id: "docs",
+        name: "Auto Docs & Reports",
+        tag: "PROJECT_DESCRIPTION.md · Export MD",
+        summary: "Map subsystems automatically into PROJECT_DESCRIPTION.md or export full Markdown review reports.",
+        example: "Click 'Export MD' -> shares clean severity-sorted audit report for your PR",
+      },
+    ],
+  },
+};
+
 export const ENGINEERING_DECISIONS = [
   {
     id: "multipass",
@@ -343,20 +448,22 @@ export const SLIDES_META = [
   { id: 5, kicker: "AI Choice", sub: "Gemini & switchable models" },
   { id: 6, kicker: "Privacy", sub: "Your code stays on your laptop" },
   { id: 7, kicker: "See It Work", sub: "Whole-codebase scan & live code fix" },
-  { id: 8, kicker: "Why Built This Way", sub: "Smart design choices" },
-  { id: 9, kicker: "Today & Next", sub: "What works now vs. future" },
-  { id: 10, kicker: "Closing & Credits", sub: "DevFest Nepal 2026" },
+  { id: 8, kicker: "Extensions & More", sub: "Custom extensions, instructions.md & tools" },
+  { id: 9, kicker: "Why Built This Way", sub: "Smart design choices" },
+  { id: 10, kicker: "Today & Next", sub: "What works now vs. future" },
+  { id: 11, kicker: "Closing & Credits", sub: "DevFest Nepal 2026" },
 ];
 
 export const SPEAKER_NOTES = [
-  "Slide 1: Welcome! The three crabs (reviewer, evaluator, fixer) are patrolling the screen — click anywhere empty to drop a bug and watch them catch and fix it. Veriq is a private code editor that checks your code locally before AI does.",
+  "Slide 1: Welcome! The three crabs patrol the corners quietly. Veriq is a private code editor that checks your code locally before AI does.",
   "Slide 2: Toggle between 'Other Editors' and 'With Veriq'. Point out the four big pains: other editors tracking usage, wasting AI credits on typos, forcing 4 windows open, and rewriting entire files.",
   "Slide 3: Highlight the real numbers right at the top: $0 for offline/compiler checks, 4 review passes, 5 AI engines, and ±25 lines max context sent for fixes. Click 'Simulate Pass'.",
   "Slide 4: Click 'Trace Flow'. Explain how every click goes from your editor through the local server, checks files on disk first, and only talks to AI when you choose.",
   "Slide 5: Click through Gemini, Claude, NIM, Ollama, and Offline Mode. Google Gemini is the primary engine for deep reviews and plain-English triage, or you can run 100% locally with Ollama.",
   "Slide 6: Test the 4 privacy checks live at the bottom—normal files open, .env secret files are blocked, API keys stay hidden, and AI fixes only send ±25 lines.",
-  "Slide 7 ('See It Work'): Click 'Edit / Copy Code' to show it's real editable code, or click 'Scan & Fix Whole Codebase' so judges watch the AI sweep all 4 files, think with Gemini, and fix the memory bug live while crabs squash bugs!",
-  "Slide 8: Click any of the 4 rows to highlight practical trade-offs: 4 focused passes + cache, ±25-line patch safety, zero-bloat VSIX themes, and one codebase for browser & Electron.",
-  "Slide 9: Separate shipped Beta features from planned engineering next steps clearly.",
-  "Slide 10: Thank the judges, credit Apil Bhandari, Bipan Shrestha, Biraj Bhusal, and Baivav Dhital, point to the GitHub QR code (click it to enlarge for the back row), and open for questions.",
+  "Slide 7 ('See It Work'): Click 'Scan & Fix Whole Codebase' so judges watch the AI sweep all 4 files, think with Gemini, and send all 3 crabs to the middle editor to squash the bugs!",
+  "Slide 8 ('Extensions & More'): Walk through Custom Extensions (Open VSX themes + your own regex rules), instructions.md (click any rule to show instant $0 flagging), and built-in Git, Build Runner, Terminal & Markdown reports.",
+  "Slide 9: Click any of the 4 rows to highlight practical trade-offs: 4 focused passes + cache, ±25-line patch safety, zero-bloat VSIX themes, and one codebase for browser & Electron.",
+  "Slide 10: Separate shipped Beta features from planned engineering next steps clearly.",
+  "Slide 11: Thank the judges, credit Apil Bhandari, Bipan Shrestha, Biraj Bhusal, and Baivav Dhital, point to the GitHub QR code (click it to enlarge for the back row), and open for questions.",
 ];

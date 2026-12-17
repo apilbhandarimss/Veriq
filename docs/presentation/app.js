@@ -8,6 +8,7 @@ import {
   PRIVACY_PROBES,
   CODEBASE_FILES,
   DEMO_SHOTS,
+  EXTENSIONS_SLIDE_DATA,
   ENGINEERING_DECISIONS,
   ROADMAP_NOW,
   ROADMAP_NEXT,
@@ -17,7 +18,7 @@ import {
 } from "./slides.js";
 import { QR_CODE_DATA_URI } from "./qr-data.js";
 
-const TOTAL_SLIDES = 10;
+const TOTAL_SLIDES = 11;
 const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const CRAB_SVG_HTML = `
@@ -73,6 +74,12 @@ const state = {
   editorPhase: "bug", // "bug" | "scanning" | "thinking" | "fixing" | "fixed"
   scanningFileName: "",
   editorTypedLine: "",
+  // Slide 8 ("Extensions, instructions.md & More") state
+  extTab: "extensions", // "extensions" | "instructions" | "features"
+  extTheme: "obsidian",
+  instRuleId: "malloc",
+  extraFeatId: "runner",
+  customRuleEnabled: true,
   decisionId: "multipass",
   roadmapFilter: "all",
   crabsOn: true,
@@ -346,12 +353,38 @@ function buildSlideTemplates() {
     </section>
     `,
 
-    // Slide 8: Design Choices
+    // Slide 8: Custom Extensions, instructions.md & More Features
     `
-    <section class="slide" data-slide="7" aria-label="Slide 8: Smart Design Choices">
+    <section class="slide" data-slide="7" aria-label="Slide 8: Extensions, instructions.md and More">
+      <div class="slide-inner">
+        <div class="controls-bar anim" style="--d:0">
+          <div class="kicker">
+            <span class="acc">08</span>
+            <span aria-hidden="true">·</span>
+            <span>Extensions &amp; Rules</span>
+          </div>
+          <div class="seg-group" role="tablist" aria-label="Explore extensions, instructions.md, and features">
+            ${EXTENSIONS_SLIDE_DATA.tabs
+              .map(
+                (t) => `<button type="button" class="seg-btn" data-ext-tab="${t.id}" role="tab">${t.label}</button>`
+              )
+              .join("")}
+          </div>
+        </div>
+
+        <h2 class="headline anim" style="--d:1">Custom extensions, instructions.md &amp; built-in tools.</h2>
+
+        <div class="ai-split anim" style="--d:2" id="extensions-panel" aria-live="polite"></div>
+      </div>
+    </section>
+    `,
+
+    // Slide 9: Design Choices
+    `
+    <section class="slide" data-slide="8" aria-label="Slide 9: Smart Design Choices">
       <div class="slide-inner">
         <div class="kicker anim" style="--d:0">
-          <span class="acc">08</span>
+          <span class="acc">09</span>
           <span aria-hidden="true">·</span>
           <span>Design Choices</span>
         </div>
@@ -364,13 +397,13 @@ function buildSlideTemplates() {
     </section>
     `,
 
-    // Slide 9: Today & Next
+    // Slide 10: Today & Next
     `
-    <section class="slide" data-slide="8" aria-label="Slide 9: Today and Next">
+    <section class="slide" data-slide="9" aria-label="Slide 10: Today and Next">
       <div class="slide-inner">
         <div class="controls-bar anim" style="--d:0">
           <div class="kicker">
-            <span class="acc">09</span>
+            <span class="acc">10</span>
             <span aria-hidden="true">·</span>
             <span>Today &amp; Next</span>
           </div>
@@ -388,13 +421,13 @@ function buildSlideTemplates() {
     </section>
     `,
 
-    // Slide 10: Closing & Credits ONLY HERE
+    // Slide 11: Closing & Credits ONLY HERE
     `
-    <section class="slide" data-slide="9" aria-label="Slide 10: Closing and Credits">
+    <section class="slide" data-slide="10" aria-label="Slide 11: Closing and Credits">
       <div class="slide-inner closing-grid">
         <div>
           <div class="kicker anim" style="--d:0">
-            <span class="acc">10</span>
+            <span class="acc">11</span>
             <span aria-hidden="true">·</span>
             <span>Agents of Change: Buildathon · DevFest Nepal 2026</span>
           </div>
@@ -930,6 +963,137 @@ function renderDemoViewer() {
         </div>
       </div>
     </div>
+  `;
+}
+
+function renderExtensionsSection() {
+  const el = document.getElementById("extensions-panel");
+  if (!el) return;
+
+  document.querySelectorAll("[data-ext-tab]").forEach((btn) => {
+    const active = btn.dataset.extTab === state.extTab;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+
+  if (state.extTab === "extensions") {
+    const ext = EXTENSIONS_SLIDE_DATA.extensions;
+    const theme = ext.themes.find((t) => t.id === state.extTheme) || ext.themes[0];
+    el.innerHTML = `
+      <article class="surface swap-in">
+        <div>
+          <div class="kicker"><span class="acc">Extensions + Themes</span></div>
+          <h3 style="font-family:var(--font-display);font-size:1.35rem;font-weight:800;margin-top:0.3rem;">${ext.title}</h3>
+          <p style="font-size:0.92rem;color:var(--text-secondary);margin-top:0.25rem;">${ext.sub}</p>
+        </div>
+        <ul class="bullet-minimal">
+          ${ext.bullets.map(([h, d]) => `<li><strong>${h}</strong><span>${d}</span></li>`).join("")}
+        </ul>
+      </article>
+
+      <article class="surface swap-in">
+        <div class="kicker"><span>Try Theme &amp; Custom Rule</span></div>
+        <div class="theme-swatch-row">
+          ${ext.themes
+            .map(
+              (t) => `
+            <button type="button" class="theme-chip ${t.id === state.extTheme ? "is-active" : ""}" data-ext-theme="${t.id}">
+              <span class="theme-dot" style="background:${t.accent};"></span>
+              <span>${t.label}</span>
+            </button>`
+            )
+            .join("")}
+        </div>
+        <div style="border-radius:8px;border:1px solid var(--border-hairline);padding:0.75rem 0.9rem;background:${theme.bg};font-family:var(--font-mono);font-size:0.76rem;">
+          <div style="display:flex;justify-content:space-between;color:${theme.accent};margin-bottom:0.35rem;">
+            <span>Theme: ${theme.label}</span>
+            <span>${theme.sample}</span>
+          </div>
+          <div style="color:#e4e1d8;">console.log("debug"); <span style="color:${state.customRuleEnabled ? "#ff5757" : "#716f6a"};">${
+            state.customRuleEnabled ? "<- Flagged by Custom Rule ($0)" : "<- Rule paused"
+          }</span></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:0.6rem;flex-wrap:wrap;">
+          <span style="font-family:var(--font-mono);font-size:0.74rem;color:var(--text-secondary);">
+            ${ext.sampleRule.name} (${ext.sampleRule.severity})
+          </span>
+          <button type="button" class="hud-btn ${state.customRuleEnabled ? "accent" : ""}" id="btn-toggle-custom-rule">
+            ${state.customRuleEnabled ? "Rule Enabled" : "Enable Rule"}
+          </button>
+        </div>
+      </article>
+    `;
+    return;
+  }
+
+  if (state.extTab === "instructions") {
+    const inst = EXTENSIONS_SLIDE_DATA.instructions;
+    const rule = inst.rules.find((r) => r.id === state.instRuleId) || inst.rules[0];
+    el.innerHTML = `
+      <article class="surface swap-in">
+        <div>
+          <div class="kicker"><span class="acc">Repo Rulebook</span></div>
+          <h3 style="font-family:var(--font-display);font-size:1.35rem;font-weight:800;margin-top:0.3rem;">${inst.title}</h3>
+          <p style="font-size:0.92rem;color:var(--text-secondary);margin-top:0.25rem;">${inst.sub}</p>
+        </div>
+        <ul class="bullet-minimal">
+          ${inst.bullets.map(([h, d]) => `<li><strong>${h}</strong><span>${d}</span></li>`).join("")}
+        </ul>
+      </article>
+
+      <article class="surface swap-in">
+        <div class="kicker"><span>instructions.md (Click any rule)</span></div>
+        <div class="ext-interactive-list">
+          ${inst.rules
+            .map(
+              (r) => `
+            <button type="button" class="ext-item-btn ${r.id === state.instRuleId ? "is-active" : ""}" data-inst-rule="${r.id}">
+              <span style="font-family:var(--font-mono);font-size:0.76rem;">- ${r.level}: <strong>${escapeHtml(r.bad)}</strong> &rarr; ${escapeHtml(r.good)}</span>
+              <span class="ext-tag">${r.level.toUpperCase()}</span>
+            </button>`
+            )
+            .join("")}
+        </div>
+        <div style="padding:0.7rem 0.85rem;border-radius:8px;background:#030305;border:1px solid var(--border-hairline);font-family:var(--font-mono);font-size:0.76rem;">
+          <div style="color:#ffb3b3;">Caught ($0): ${escapeHtml(rule.caught)}</div>
+          <div style="color:var(--sev-ok);margin-top:0.25rem;">1-Click Fix: ${escapeHtml(rule.note)}</div>
+        </div>
+      </article>
+    `;
+    return;
+  }
+
+  const feats = EXTENSIONS_SLIDE_DATA.features;
+  const activeFeat = feats.cards.find((c) => c.id === state.extraFeatId) || feats.cards[0];
+  el.innerHTML = `
+    <article class="surface swap-in">
+      <div>
+        <div class="kicker"><span class="acc">Full Workbench</span></div>
+        <h3 style="font-family:var(--font-display);font-size:1.35rem;font-weight:800;margin-top:0.3rem;">${feats.title}</h3>
+        <p style="font-size:0.92rem;color:var(--text-secondary);margin-top:0.25rem;">${feats.sub}</p>
+      </div>
+      <div class="ext-interactive-list">
+        ${feats.cards
+          .map(
+            (c) => `
+          <button type="button" class="ext-item-btn ${c.id === state.extraFeatId ? "is-active" : ""}" data-extra-feat="${c.id}">
+            <strong>${c.name}</strong>
+            <span class="ext-tag">${c.tag}</span>
+          </button>`
+          )
+          .join("")}
+      </div>
+    </article>
+
+    <article class="surface swap-in">
+      <div class="kicker"><span class="acc">${activeFeat.tag}</span></div>
+      <h3 style="font-family:var(--font-display);font-size:1.45rem;font-weight:800;">${activeFeat.name}</h3>
+      <p style="font-size:0.98rem;color:var(--text-primary);line-height:1.5;">${activeFeat.summary}</p>
+      <div style="margin-top:auto;padding:0.85rem 1rem;border-radius:8px;background:var(--bg-elevated);border:1px solid var(--border-hairline);font-family:var(--font-mono);font-size:0.78rem;color:var(--text-secondary);">
+        <strong style="display:block;color:var(--accent);font-size:0.7rem;margin-bottom:0.25rem;">IN PRACTICE</strong>
+        ${activeFeat.example}
+      </div>
+    </article>
   `;
 }
 
@@ -1543,6 +1707,7 @@ function init() {
   renderPrivacyPanel();
   renderRepoTree();
   renderDemoViewer();
+  renderExtensionsSection();
   renderEngineering();
   renderRoadmap();
   resumeHeroCanvas = setupHeroCanvas();
@@ -1676,6 +1841,40 @@ function init() {
       } catch {
         if (btn) btn.textContent = "Ready";
       }
+      return;
+    }
+
+    const extTabBtn = e.target.closest("[data-ext-tab]");
+    if (extTabBtn) {
+      state.extTab = extTabBtn.dataset.extTab;
+      renderExtensionsSection();
+      return;
+    }
+
+    const extThemeBtn = e.target.closest("[data-ext-theme]");
+    if (extThemeBtn) {
+      state.extTheme = extThemeBtn.dataset.extTheme;
+      renderExtensionsSection();
+      return;
+    }
+
+    if (e.target.closest("#btn-toggle-custom-rule")) {
+      state.customRuleEnabled = !state.customRuleEnabled;
+      renderExtensionsSection();
+      return;
+    }
+
+    const instRuleBtn = e.target.closest("[data-inst-rule]");
+    if (instRuleBtn) {
+      state.instRuleId = instRuleBtn.dataset.instRule;
+      renderExtensionsSection();
+      return;
+    }
+
+    const extraFeatBtn = e.target.closest("[data-extra-feat]");
+    if (extraFeatBtn) {
+      state.extraFeatId = extraFeatBtn.dataset.extraFeat;
+      renderExtensionsSection();
       return;
     }
 
