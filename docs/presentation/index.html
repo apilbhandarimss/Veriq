@@ -218,8 +218,9 @@ pre .bad{color:var(--hot);font-weight:700}pre .good{color:var(--lime);font-weigh
 .sw{width:76px;height:40px;border-radius:99px;background:#222a25;position:relative;cursor:pointer;transition:.3s;flex:none}.sw::after{content:'';position:absolute;top:5px;left:5px;width:30px;height:30px;border-radius:50%;background:#8d9a90;transition:.3s}.sw.on{background:var(--lime)}.sw.on::after{left:41px;background:#0c0e0d}
 .dl{font-size:26px;line-height:1.6;white-space:pre}.dl .p{color:var(--lime)}.dl .m{color:var(--hot)}
 .bx{height:14px;border-radius:99px;background:#222a25;overflow:hidden;flex:1;min-width:200px}.bx i{display:block;height:100%;width:0;background:var(--lime)}
-.pv{background:#f4f6f2;border-radius:14px;height:250px;display:flex;align-items:center;justify-content:center;font:800 58px var(--display);color:#0c0e0d;transition:.4s}
-.sws{display:flex;gap:14px;margin-top:18px}.sws span{width:54px;height:54px;border-radius:50%;cursor:pointer;border:3px solid var(--line);transition:.2s}.sws span:hover{transform:scale(1.15)}
+.lvs{display:flex;flex-direction:column;gap:12px}
+.lvr{display:flex;align-items:center;gap:14px;padding:12px 16px;background:#111613;border:2px solid var(--line);border-radius:12px;font-size:21px;line-height:1.35;animation:lvf .35s var(--ease)}@keyframes lvf{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.lvp{margin-top:auto;border:2px solid var(--line);border-radius:12px;padding:14px 18px;background:#0f1311;font-size:22px;line-height:1.45;transition:.35s}
 .xed{border-radius:14px;padding:18px 22px;font-size:25px;line-height:1.7;white-space:pre;background:var(--eb,#0d0f0e);color:var(--ec,#eef2ec);transition:.5s;border:2px solid var(--line)}
 .xed .kw{color:var(--ek,#c6ff3d)}.xed .st{color:var(--es,#ff6a3d)}.xed .fn{color:var(--ef,#8ab4ff)}
 .rr{position:absolute;left:0;right:0;display:flex;align-items:center;gap:20px;padding:0 22px;height:100px;background:#111613;border:2px solid var(--line);border-radius:14px;font-size:26px;transition:transform .8s var(--ease)}
@@ -340,7 +341,7 @@ free(buf);</pre></div></section>
 <div class="row c4">
 <div class="card reveal"><b>Build</b><p>CMake, C++, Python, Node. Errors jump to the line.</p></div>
 <div class="card reveal"><b>Git</b><p>Diff, stage, commit, push from the sidebar.</p></div>
-<div class="card reveal"><b>Terminal</b><p>Plus Live Preview for web apps.</p></div>
+<div class="card reveal"><b>Live Review</b><p>Continuous agent checks + terminal &amp; web preview.</p></div>
 <div class="card reveal"><b>Reports</b><p>Auto docs and severity-sorted Markdown audit.</p></div></div>
 <p class="dim reveal" style="margin-top:44px">One TypeScript codebase: browser app, Electron desktop app, Code-OSS extension.</p></section>
 
@@ -348,7 +349,7 @@ free(buf);</pre></div></section>
 
 <section class="slide" data-demo="git"><div class="k">Built-in Git</div><h2 style="font-size:60px;margin:16px 0 28px">Diff, stage, commit, push. <em>No second terminal.</em></h2><div class="win ix"><div class="wb"><i></i><i></i><i></i><span>Veriq · Git</span><span class="tg"><span id="gbr">main</span></span></div><div class="split" style="grid-template-columns:.85fr 1.15fr"><div id="gl"></div><div><div class="dl" id="gd"></div><div class="dl" id="glog" style="white-space:normal;margin-top:18px;border-top:2px solid var(--line);padding-top:12px"></div></div></div><div class=tb><span id="gm" contenteditable="true" style="font:400 24px var(--mono);border:2px solid var(--line);border-radius:10px;padding:10px 16px;min-width:560px;outline:none">fix: close the leak, the injection and the key</span><span class="btn off" id="gc" data-act="gcommit">Commit</span><span class="btn off" id="gp" data-act="gpush">Push</span><span class="btn" data-act="gpull">Pull</span><span class="btn hot" data-act="gdisc">Discard</span><div class="bx"><i id="gbar"></i></div></div></div></section>
 
-<section class="slide" data-demo="terminal"><div class="k">Terminal + Live Preview</div><h2 style="font-size:60px;margin:16px 0 28px">Your tools, your paths, <em>live preview built in.</em></h2><div class="win ix"><div class="wb"><i></i><i></i><i></i><span>Veriq · terminal</span><span class="tg">Settings env vars · custom g++ / cmake / python paths injected</span></div><div class="split"><div class="o" id="to"><span class="dim">$ ready</span></div><div><div class="wb" style="border-radius:12px 12px 0 0;border:2px solid var(--line)">Live Preview</div><div class="pv" id="pvb"><span id="pvh">Hello, Veriq</span></div><div class="sws"><span data-act="pv" data-b="#f4f6f2" data-c="#0c0e0d" style="background:#f4f6f2"></span><span data-act="pv" data-b="#c6ff3d" data-c="#0c0e0d" style="background:#c6ff3d"></span><span data-act="pv" data-b="#0c0e0d" data-c="#c6ff3d" style="background:#0c0e0d"></span><span data-act="pv" data-b="#ff6a3d" data-c="#fff" style="background:#ff6a3d"></span><span class="dim" style="width:auto;border:0;font-size:22px;align-self:center;margin-left:10px">edit the page, preview reloads</span></div></div></div><div class=tb><span class="btn" data-act="cmd" data-v="gpp">g++ -o app main.cpp</span><span class="btn" data-act="cmd" data-v="py">python main.py</span><span class="btn" data-act="cmd" data-v="dev">npm run dev</span></div></div></section>
+<section class="slide" data-demo="terminal"><div class="k">Live Review + Preview</div><h2 style="font-size:60px;margin:16px 0 28px">Code writes itself. <em>Veriq agents review it live.</em></h2><div class="win ix"><div class="wb"><i></i><i></i><i></i><span id="lv-file">Veriq · server.js · Live Review</span><span class="tg" id="lv-badge">● watching your edits &amp; external AIs</span></div><div class="split"><div id="lv-left"><div class="dim" style="font-size:20px;margin-bottom:12px;display:flex;justify-content:space-between"><span id="lv-actor" class="lime">External AI writing…</span><span>auto-saving</span></div><div id="lv-lines"></div></div><div style="display:flex;flex-direction:column;gap:14px"><div class="wb" style="border-radius:12px;border:2px solid var(--line);padding:12px 18px;font-size:20px"><span>Live Review + Preview</span><span class="tg" id="lv-stat">● scanning</span></div><div class="lvs" id="lv-stream"></div><div class="lvp" id="lv-pv"><span class="dim">↻ watching buffer…</span></div></div></div><div class=tb><span class="btn on" data-act="lv" data-v="ai">▶ AI agent writing</span><span class="btn" data-act="lv" data-v="you">▶ You typing</span><span class="btn" id="lv-fixbtn" data-act="lvfix">✓ Apply live fixes</span><span class="dim" style="font-size:22px;margin-left:auto">Runs while you or other AIs code · live preview updates automatically</span></div></div></section>
 
 <section class="slide" data-demo="ext"><div class="k">Extensions</div><h2 style="font-size:60px;margin:16px 0 28px">7 built-in shields. <em>Open VSX themes, zero lock-in.</em></h2><div class="win ix"><div class="wb"><i></i><i></i><i></i><span>Veriq · extensions</span><span class="tg"><span id="xn">7 / 7 active · $0</span></span></div><div class="split"><div id="xl"></div><div><div id="xt" style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px"></div><div class="xed" id="xed"><span class="kw">const</span> <span class="fn">scan</span> = (<span class="kw">file</span>) =&gt; {
   <span class="kw">if</span> (<span class="fn">hasSecret</span>(file)) {
@@ -416,10 +417,77 @@ A.gcommit=()=>{if(!gs.size)return;glog.unshift({h:Math.random().toString(16).sli
 const gbar=ms=>{const b=$('gbar');b.style.transition='none';b.style.width='0';void b.offsetWidth;b.style.transition=`width ${ms}ms linear`;b.style.width='100%'};
 A.gpush=()=>{gbar(1200);setTimeout(()=>{glog.forEach(l=>l.p=1);gr()},1250)};A.gpull=()=>gbar(600);
 A.gdisc=()=>{GF.splice(gsel,1);gs=new Set([...gs].filter(n=>GF.some(f=>f.n==n)));gsel=0;gr()};
-/* --- terminal + preview --- */
-const CM={gpp:['$ g++ -o app main.cpp','using g++ from Settings paths','<span class="g">✓ build finished</span>'],py:['$ python main.py','using python from Settings paths','6'],dev:['$ npm run dev','env vars from Settings injected','<span class="g">✓ ready · Live Preview attached</span>']};
-function tp(ls,clr){const o=$('to');if(clr)o.innerHTML='';ls.forEach((l,i)=>setTimeout(()=>o.innerHTML+=l+'\n',i*380))}
-A.cmd=a=>tp(CM[a.dataset.v],1);A.pv=a=>{$('pvb').style.background=a.dataset.b;$('pvb').style.color=a.dataset.c;tp(['<span class="g">↻ preview reloaded</span>'])};
+/* --- live review + self-writing code preview --- */
+const LV={
+  ai:{f:'server.js',actor:'🤖 External AI writing server.js…',
+    l:['// external AI writing /user route','const key = "sk_live_99a4f";','app.get("/user", async (req, res) => {','  const sql = `SELECT * FROM u WHERE id=${req.q}`;','  const rows = await db.query(sql);','  res.json({ ok: true, rows });','});'],
+    ev:{1:{s:'C',b:'Secret Shield',m:'line 2 · hardcoded API key',p:'<span class="hot">⚠ Live Preview paused · secret leaked in buffer</span>'},
+        3:{s:'H',b:'Security Agent',m:'line 4 · SQL injection risk',p:'<span class="hot">⚠ 2 blockers caught while AI writes · patches ready</span>'},
+        6:{s:'L',b:'Live Preview',m:'2 issues flagged before commit · $0',p:null}},
+    fx:{1:'const key = process.env.API_KEY;',3:'  const sql = "SELECT id, name FROM u WHERE id=$1";',4:'  const rows = await db.query(sql, [req.q]);'},
+    okMsg:'<span class="lime">✓ Live Preview: GET /user → 200 OK · 0 leaked keys</span>'},
+  you:{f:'auth.js',actor:'⌨ You coding auth.js…',
+    l:['// you writing auth helper in Veriq','function readAuth(cfg) {','  const tok = "ghp_demoToken882";','  try { return parseJwt(tok); }','  catch (e) { }','  return cfg.fallback;','}'],
+    ev:{2:{s:'C',b:'Secret Shield',m:'line 3 · leaked GitHub token',p:'<span class="hot">⚠ Live Review caught secret as you typed</span>'},
+        4:{s:'H',b:'Quality Agent',m:'line 5 · empty catch hides error',p:'<span class="hot">⚠ 2 issues caught continuously · $0 offline</span>'},
+        6:{s:'L',b:'Live Preview',m:'waiting on 2 live fixes',p:null}},
+    fx:{2:'  const tok = process.env.GH_TOKEN;',4:'  catch (e) { logError(e); }'},
+    okMsg:'<span class="lime">✓ Live Preview: readAuth() verified · 0 warnings</span>'}
+};
+let lvMode='ai',lvRunId=0,lvFlagged=new Set(),lvFixed=new Set(),lvCur=[];
+function lvRender(curLine,typing){
+  $('lv-lines').innerHTML=lvCur.map((t,i)=>{
+    const cls=lvFixed.has(i)?'ok':(lvFlagged.has(i)?'flag':'');
+    const caret=(typing&&i===curLine)?'<span class="cursor" style="height:.9em;vertical-align:middle"></span>':'';
+    return `<div class="cl ${cls}" style="font-size:23px;line-height:1.7"><b>${i+1}</b>${esc(t)}${caret}</div>`;
+  }).join('');
+}
+async function lvPlay(mode,autoFix){
+  lvMode=mode;const id=++lvRunId,d=LV[mode];
+  document.querySelectorAll('[data-act=lv]').forEach(x=>x.classList.toggle('on',x.dataset.v===mode));
+  $('lv-file').textContent=`Veriq · ${d.f} · Live Review`;
+  $('lv-actor').textContent=d.actor;
+  $('lv-stat').textContent='● watching edits';
+  $('lv-stream').innerHTML='';
+  $('lv-pv').innerHTML='<span class="dim">↻ Live Preview syncing as code is written…</span>';
+  lvFlagged=new Set();lvFixed=new Set();lvCur=[];
+  const t0=DT;
+  for(let i=0;i<d.l.length;i++){
+    const full=d.l[i];lvCur.push('');
+    for(let c=1;c<=full.length;c+=2){
+      if(id!==lvRunId||t0!==DT)return;
+      lvCur[i]=full.slice(0,c);lvRender(i,1);
+      await new Promise(r=>setTimeout(r,20));
+    }
+    if(id!==lvRunId||t0!==DT)return;
+    lvCur[i]=full;
+    const ev=d.ev[i];
+    if(ev){
+      if(ev.s!=='L')lvFlagged.add(i);
+      $('lv-stream').innerHTML+=`<div class="lvr"><span class="sev ${ev.s}">${{C:'CRITICAL',H:'HIGH',L:'PREVIEW'}[ev.s]}</span><span><b>${esc(ev.b)}</b> · ${esc(ev.m)}</span></div>`;
+      if(ev.p)$('lv-pv').innerHTML=ev.p;
+      $('lv-stat').textContent=`⚠ ${lvFlagged.size} caught`;
+    }
+    lvRender(i,1);
+    await new Promise(r=>setTimeout(r,180));
+  }
+  lvRender(-1,0);
+  if(autoFix){
+    await new Promise(r=>setTimeout(r,1800));
+    if(id!==lvRunId||t0!==DT)return;
+    A.lvfix();
+  }
+}
+A.lv=a=>lvPlay(a.dataset.v,0);
+A.lvfix=()=>{
+  const d=LV[lvMode];lvRunId++;
+  if(!lvCur.length)lvCur=[...d.l];
+  Object.entries(d.fx).forEach(([k,v])=>{const idx=+k;lvCur[idx]=v;lvFlagged.delete(idx);lvFixed.add(idx)});
+  lvRender(-1,0);
+  $('lv-stat').textContent='✓ 0 issues · clean';
+  $('lv-stream').innerHTML=`<div class="lvr"><span class="sev L">FIXED</span><span><b>Live Review</b> · patched only flagged lines ($0)</span></div><div class="lvr"><span class="sev L">VERIFIED</span><span><b>All Agents</b> · watching next edit…</span></div>`;
+  $('lv-pv').innerHTML=d.okMsg;
+};
 /* --- extensions --- */
 const XN=['Multi-Language IntelliSense','Secret Shield','Python Essentials','JS/TS Guard','C/C++ Memory','TODO Tracker','Clean Format'],XO=new Set(XN.map((_,i)=>i));
 function xr(){$('xl').innerHTML=XN.map((n,i)=>`<div class="rx"><span>${n}</span><span class="sw ${XO.has(i)?'on':''}" data-act="xs" data-i="${i}" style="margin-left:auto"></span></div>`).join('');$('xn').textContent=`${XO.size} / 7 active · $0`}
@@ -436,13 +504,13 @@ A.rs=a=>{rs=+a.dataset.i;rr_()};A.rfx=()=>{rf.add(rs);rr_()};
 const RP=[{s:'L',t:'app.ts · no debug console logs',o:3},{s:'H',t:'database.py · SQL injection risk',o:2},{s:'C',t:'server.cpp · memory leak on early return',o:1}];let rsorted=false;
 function rp(){$('rr').innerHTML=RP.map((r,i)=>{const pos=rsorted?r.o-1:i;return `<div class="rr" style="transform:translateY(${pos*118}px)"><span class="sev ${r.s}">${{C:'CRITICAL',H:'HIGH',L:'LOW'}[r.s]}</span><span>${r.t}</span></div>`}).join('')}
 A.rsort=()=>{rsorted=true;rp()};A.rexp=()=>{const o=$('rmd');o.innerHTML='';['# Veriq audit',...[...RP].sort((a,b)=>a.o-b.o).map(r=>`${{C:'## CRITICAL',H:'## HIGH',L:'## LOW'}[r.s]}\n- ${r.t}`)].forEach((l,i)=>setTimeout(()=>o.innerHTML+=esc(l)+'\n',i*350))};
-bshow();gr();xr();xt();rr_();rp();
+bshow();gr();lvCur=[...LV.ai.l];lvFlagged=new Set([1,3]);lvRender(-1,0);xr();xt();rr_();rp();
 /* === AUTO-PLAY: each feature page runs its own demo when the slide appears (no clicking needed) === */
 const GF0=[...GF];let DT=0;const W=ms=>{const t=DT;return new Promise((ok,no)=>setTimeout(()=>t===DT?ok():no('x'),ms))},Q=s=>document.querySelector(s);
 const DEMOS={
 build:async()=>{A.tgt(Q('[data-act=tgt][data-v=cpp]'));await W(900);A.run();await W(2300);A.jump();await W(2400);A.tgt(Q('[data-act=tgt][data-v=py]'));await W(800);A.run();await W(2300);A.jump()},
 git:async()=>{GF=[...GF0];gs=new Set();glog=[];gsel=0;gr();await W(900);for(const i of [0,1,2]){A.gsel({dataset:{i}});await W(900);A.gst({dataset:{i}});await W(600)}await W(400);A.gcommit();await W(1200);A.gpush();await W(2200);A.gpull();await W(1000);A.gdisc()},
-terminal:async()=>{$('to').innerHTML='<span class="dim">$ ready</span>';$('pvb').style.background='#f4f6f2';$('pvb').style.color='#0c0e0d';await W(900);for(const v of ['gpp','py','dev']){A.cmd({dataset:{v}});await W(1800)}for(const c of [['#c6ff3d','#0c0e0d'],['#0c0e0d','#c6ff3d'],['#ff6a3d','#fff'],['#f4f6f2','#0c0e0d']]){A.pv({dataset:{b:c[0],c:c[1]}});await W(1200)}},
+terminal:async()=>{await lvPlay('ai',1)},
 ext:async()=>{XO.clear();XN.forEach((_,i)=>XO.add(i));TI.clear();TI.add('ob');TA='ob';Object.entries(TH.ob.v).forEach(([p,v])=>$('xed').style.setProperty(p,v));xr();xt();await W(1000);for(const i of [2,5,3]){A.xs({dataset:{i}});await W(550)}for(const i of [2,5,3]){A.xs({dataset:{i}});await W(300)}await W(500);for(const k of ['tk','fm','ob']){A.th({dataset:{k},textContent:''});await W(1800)}},
 rules:async()=>{rs=-1;rf=new Set();rr_();await W(1000);for(let i=0;i<5;i++){A.rs({dataset:{i}});await W(1100);A.rfx();await W(1100)}},
 reports:async()=>{rsorted=false;rp();$('rmd').innerHTML='<span class="dim">waiting for export…</span>';await W(1400);A.rsort();await W(2000);A.rexp()}};
